@@ -6,6 +6,9 @@ const crypto = require('crypto');
 const os = require('os');
 const updater = require('./updater.js');
 
+app.setName('Pikafy');
+app.setAppUserModelId('local.pikafy'); // identifica la app en la barra de tareas
+
 // Las teclas multimedia las gestiona la app, así sirven para todas las fuentes.
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
 
