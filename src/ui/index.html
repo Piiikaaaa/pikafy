@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Pikafy</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <nav>
+    <div class="brand"><b>⚡</b> Pikafy <button data-view="settings" data-icon="more" title="Ajustes"></button></div>
+    <form id="find"><input placeholder="Buscar" type="search"><button data-icon="search" title="Buscar"></button></form>
+    <div id="menu">
+      <button data-view="home" data-icon="home">Inicio</button>
+      <button data-view="new" data-icon="grid">Novedades</button>
+      <button data-view="radio" data-icon="radio">Radio</button>
+      <button id="toggleLibrary" class="section" data-icon="library">Biblioteca</button>
+      <div id="libraryItems">
+        <button class="sub" data-view="added" data-icon="clock">Añadido recientemente</button>
+        <button class="sub" data-view="artists" data-icon="mic">Artistas</button>
+        <button class="sub" data-view="albums" data-icon="album">Álbumes</button>
+        <button class="sub" data-view="local" data-icon="note">Canciones</button>
+      </div>
+      <div class="head"><button id="toggleLists" class="section" data-icon="playlist">Playlists</button><button id="addList" data-icon="plus" title="Nueva lista"></button></div>
+      <div id="listItems">
+        <form id="newList" hidden><input placeholder="Nombre + Enter" maxlength="60"></form>
+        <button class="sub" data-view="playlists" data-icon="grid">Todas las playlists</button>
+        <button class="sub" data-view="favorites" data-icon="star">Canciones favoritas</button>
+        <div id="lists"></div>
+      </div>
+    </div>
+    <button id="profile" data-view="settings"><b>⚡</b><span id="profileName"></span></button>
+  </nav>
+  <div id="top">
+    <div class="controls">
+      <button id="shuffle" data-icon="shuffle" title="Aleatorio"></button>
+      <button id="prev" data-icon="prev" title="Anterior"></button>
+      <button id="play" title="Reproducir o pausar"></button>
+      <button id="next" data-icon="next" title="Siguiente"></button>
+      <button id="repeat" data-icon="repeat" title="Repetir"></button>
+    </div>
+    <div id="now">
+      <div id="art"></div>
+      <div id="info">
+        <strong id="title">Nada sonando</strong><span id="artist"></span>
+        <div class="bar"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="dur">0:00</span></div>
+      </div>
+    </div>
+    <div class="controls">
+      <label data-icon="volume"><input id="volume" type="range" min="0" max="100" value="80"></label>
+      <button id="lyricsButton" data-icon="lyrics" title="Letras"></button>
+      <button data-view="queue" data-icon="queue" title="Cola"></button>
+    </div>
+  </div>
+  <main>
+    <header id="header"></header>
+    <div id="content"></div>
+  </main>
+  <aside id="side" hidden>
+    <div id="video" hidden>
+      <div id="yt"></div>
+    </div>
+    <section id="lyricsPanel" hidden>
+      <div id="lyrics"></div>
+      <div id="sync" hidden>Sincronía <button id="earlier" title="Adelantar la letra">−</button><span id="offset">0.0 s</span><button id="later" title="Retrasar la letra">+</button></div>
+    </section>
+  </aside>
+  <div id="toast" hidden></div>
+  <script src="app.js"></script>
+  <script src="lyrics.js"></script>
+</body>
+</html>

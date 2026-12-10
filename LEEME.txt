@@ -1,0 +1,17 @@
+PIKAFY
+
+Instalar (solo la primera vez):
+1. Instala Node.js LTS desde https://nodejs.org
+2. Extrae este ZIP.
+3. Haz doble clic en "Crear Pikafy.bat" (necesita internet, tarda unos minutos).
+4. En la carpeta "dist" aparece "Pikafy 1.0.0.exe". Ese es el programa.
+Si Windows avisa de editor desconocido: "Más información" > "Ejecutar de todas formas"
+(el programa no está firmado).
+
+YouTube:
+- Pegar un enlace funciona sin configurar nada.
+- Para buscar: https://console.cloud.google.com/apis/library/youtube.googleapis.com
+  crea un proyecto, activa la API, crea una "clave de API" y pégala en Ajustes.
+- El vídeo se pausa al minimizar y puede mostrar anuncios.
+
+ACTUALIZAR: Ajustes (los tres puntos) > "Instalar actualizacion..." y elige el archivo .pikaupdate.

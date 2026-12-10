@@ -1,0 +1,26 @@
+{
+  "name": "pikafy",
+  "productName": "Pikafy",
+  "version": "1.1.0",
+  "description": "Reproductor de musica personal",
+  "author": "Uso personal",
+  "main": "src/boot.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "local.pikafy",
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "win": {
+      "signAndEditExecutable": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

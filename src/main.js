@@ -1,0 +1,122 @@
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell } = require('electron');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const os = require('os');
+const updater = require('./updater.js');
+
+// Las teclas multimedia las gestiona la app, así sirven para todas las fuentes.
+app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
+
+const AUDIO = { '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac' };
+const UI = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/lyrics.js': ['lyrics.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const localFiles = new Map(); // id -> ruta
+let win, port;
+
+const dataPath = () => path.join(app.getPath('userData'), 'pikafy.json');
+function loadData() {
+  try { return JSON.parse(fs.readFileSync(dataPath(), 'utf8')); } catch { return {}; }
+}
+function saveData(patch) {
+  const data = { ...loadData(), ...patch };
+  fs.writeFileSync(dataPath() + '.tmp', JSON.stringify(data));
+  fs.renameSync(dataPath() + '.tmp', dataPath());
+}
+
+async function scan(dir, out = []) {
+  let entries = [];
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) await scan(full, out);
+    else if (AUDIO[path.extname(e.name).toLowerCase()]) {
+      const id = crypto.createHash('sha1').update(full).digest('hex').slice(0, 20);
+      localFiles.set(id, full);
+      const name = path.basename(e.name, path.extname(e.name));
+      const parts = name.split(' - ');
+      const added = await fs.promises.stat(full).then((s) => s.mtimeMs, () => 0);
+      out.push({ added, album: path.basename(dir), source: 'local', id, title: parts.length > 1 ? parts.slice(1).join(' - ') : name, artist: parts.length > 1 ? parts[0] : path.basename(dir) });
+    }
+  }
+  return out;
+}
+async function library() {
+  localFiles.clear();
+  const { folder } = loadData();
+  return folder ? scan(folder) : [];
+}
+
+function serve(req, res) {
+  // Solo se atiende a la propia app.
+  if (req.headers.host !== `localhost:${port}`) return res.writeHead(403).end();
+  const url = req.url.split('?')[0];
+  if (UI[url]) {
+    res.writeHead(200, { 'Content-Type': UI[url][1] });
+    return fs.createReadStream(path.join(__dirname, 'ui', UI[url][0])).pipe(res);
+  }
+  const file = url.startsWith('/local/') && localFiles.get(url.slice(7));
+  if (!file) return res.writeHead(404).end();
+  fs.stat(file, (err, st) => {
+    if (err) return res.writeHead(404).end();
+    let start = 0, end = st.size - 1, status = 200;
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), end); }
+      else start = Math.max(st.size - Number(m[2]), 0);
+      status = 206;
+    }
+    if (start > end) return res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }).end();
+    const headers = { 'Content-Type': AUDIO[path.extname(file).toLowerCase()], 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 };
+    if (status === 206) headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+    res.writeHead(status, headers);
+    fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+  });
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400, height: 840, minWidth: 1100, minHeight: 600,
+    backgroundColor: '#1c1c1e', autoHideMenuBar: true, title: 'Pikafy',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c1c1e', symbolColor: '#ffffff', height: 34 },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), autoplayPolicy: 'no-user-gesture-required' },
+  });
+  win.removeMenu();
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(`http://localhost:${port}/`)) e.preventDefault(); });
+  // El vídeo de YouTube no puede seguir sonando sin verse.
+  win.on('minimize', () => win.webContents.send('control', 'hidden'));
+  win.loadURL(`http://localhost:${port}/`);
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
+  app.whenReady().then(() => {
+    ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, repo: d.repo }));
+    ipcMain.handle('library', library);
+    ipcMain.handle('version', () => updater.current());
+    ipcMain.handle('update', () => updater.install(win));
+    ipcMain.handle('checkUpdate', (_e, repo, install) => updater.check(win, String(repo), !!install));
+    // La pantalla ha cargado bien: la actualización se da por buena.
+    ipcMain.handle('ready', () => fs.rmSync(path.join(app.getPath('userData'), 'update-tries'), { force: true }));
+    ipcMain.handle('pickFolder', async () => {
+      const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+      if (!r.canceled) saveData({ folder: r.filePaths[0] });
+      return library();
+    });
+    const server = http.createServer(serve);
+    server.listen(0, '127.0.0.1', () => {
+      port = server.address().port;
+      createWindow();
+      for (const [key, action] of [['MediaPlayPause', 'toggle'], ['MediaNextTrack', 'next'], ['MediaPreviousTrack', 'prev']])
+        globalShortcut.register(key, () => win.webContents.send('control', action));
+    });
+  });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('window-all-closed', () => app.quit());
+}
