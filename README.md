@@ -4,7 +4,7 @@ Reproductor de música personal para Windows (Electron): YouTube (reproductor of
 
 ## Actualizaciones
 
-La app descarga `latest.pikaupdate` de la rama `main` (Ajustes > Buscar actualizaciones, repositorio `Piiikaaaa/pikafy`).
+La app descarga `latest.pikaupdate` de la rama `main` al abrirse y cada hora, lo instala sola y lo aplica al volver a abrirla. El repositorio está fijado en `src/updater.js`.
 
 Para publicar una versión:
 

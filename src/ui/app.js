@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = new Audio();
 const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música' };
-const state = { view: 'home', recent: [], profile: '', offsets: {}, repo: '', version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+const state = { view: 'home', recent: [], profile: '', offsets: {}, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0;
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -344,21 +344,17 @@ function renderContent() {
   else if (state.view === 'queue') nodes = state.queue.length ? rows(state.queue) : [note('La cola está vacía.')];
   else if (state.view === 'settings') {
     const name = el('input', { value: state.profile, maxLength: 40 });
-    const repo = el('input', { value: state.repo, placeholder: 'usuario/pikafy', size: 32 });
     const lookUp = el('button', { className: 'primary', textContent: 'Buscar actualizaciones', onclick: async () => {
-      // Admite también la dirección completa del repositorio.
-      state.repo = repo.value = repo.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/(\.git)?\/*$/, '');
-      save();
       lookUp.disabled = true;
-      const msg = await window.pikafy.checkUpdate(state.repo, true);
+      const msg = await window.pikafy.checkUpdate(true);
       lookUp.disabled = false;
       if (msg) toast(msg);
     } });
     const input = el('input', { type: 'password', value: state.ytKey, placeholder: 'Clave de API de YouTube', size: 48 });
     nodes = [
       el('h3', { textContent: 'Actualizaciones' }),
-      el('p', { textContent: `Versión instalada: ${state.version}` }),
-      el('p', {}, 'Repositorio de GitHub: ', repo, ' ', lookUp),
+      el('p', { textContent: `Versión instalada: ${state.version}. Las nuevas se instalan solas y se aplican al volver a abrir la app.` }),
+      el('p', {}, lookUp),
       el('p', {}, el('button', { className: 'chip', textContent: 'Instalar desde un archivo…', onclick: async () => { const msg = await window.pikafy.update(); if (msg) toast(msg); } })),
       el('h3', { textContent: 'Perfil y YouTube' }),
       el('p', {}, 'Tu nombre: ', name, ' ', el('button', { className: 'primary', textContent: 'Guardar', onclick: () => { state.profile = name.value.trim(); $('#profileName').textContent = state.profile; save(); toast('Nombre guardado'); } })),
@@ -452,7 +448,7 @@ window.pikafy.onControl((action) => {
 
 (async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'repo']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets']) if (data[k] !== undefined) state[k] = data[k];
   $('#volume').value = state.volume;
   audio.volume = state.volume / 100;
   $('#profileName').textContent = state.profile;
@@ -461,6 +457,9 @@ window.pikafy.onControl((action) => {
   render();
   state.version = await window.pikafy.version();
   window.pikafy.ready();
-  if (state.repo) window.pikafy.checkUpdate(state.repo, false).then((msg) => msg && toast(msg));
+  // Busca actualizaciones al abrir y cada hora.
+  const autoUpdate = () => window.pikafy.checkUpdate(false).then((msg) => msg && toast(msg));
+  autoUpdate();
+  setInterval(autoUpdate, 60 * 60 * 1000);
   loadHome();
 })();
