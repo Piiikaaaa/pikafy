@@ -99,8 +99,17 @@ button.line:hover { color: #ffffffbb; }
 .line.past { color: #ffffff40; }
 .line.active { color: #fff; }
 .line.plain { font-size: 17px; padding: 5px 0; color: #ffffffaa; min-height: 12px; }
-#sync { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px; font-size: 12px; color: #98989d; border-top: 1px solid var(--line); }
-#sync button { width: 24px; height: 24px; border-radius: 6px; background: var(--soft); }
+#lyricsBar, #sync { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 12px; color: #98989d; }
+#lyricsBar { padding: 6px; border-top: 1px solid var(--line); }
+#lyricsBar button { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--soft); }
+#lyricsBar button.on { color: var(--accent); }
+#lyrics form { display: flex; gap: 6px; }
+#lyrics form input { flex: 1; min-width: 0; }
+#lyrics textarea { width: 100%; margin: 14px 0 6px; padding: 8px; border: 0; border-radius: 6px; background: #1c1c1e; color: inherit; font: inherit; resize: vertical; }
+#lyrics .chip { margin: 4px 6px 4px 0; background: #3a3a3e; }
+.result { display: block; width: 100%; text-align: left; padding: 8px; border-radius: 6px; }
+.result:hover { background: var(--soft); }
+.result span { display: block; font-size: 12px; color: #98989d; }
 #toast { position: fixed; bottom: 20px; left: 308px; background: var(--accent); color: #fff; padding: 8px 14px; border-radius: 8px; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #ffffff25; border-radius: 8px; }

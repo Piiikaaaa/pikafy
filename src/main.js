@@ -100,7 +100,7 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
-    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics }));
     ipcMain.handle('library', library);
     ipcMain.handle('version', () => updater.current());
     ipcMain.handle('update', () => updater.install(win));
