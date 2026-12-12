@@ -100,7 +100,19 @@ button.line:hover { color: #ffffffbb; }
 .line.active { color: #fff; }
 .line.plain { font-size: 17px; padding: 5px 0; color: #ffffffaa; min-height: 12px; }
 #lyricsBar, #sync { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 12px; color: #98989d; }
-#lyricsBar { padding: 6px; border-top: 1px solid var(--line); }
+#lyricsBar { flex-wrap: wrap; padding: 6px; border-top: 1px solid var(--line); }
+#source { padding: 2px 12px; font-size: 11px; text-align: center; color: #77777d; }
+.line.dots .word { font-size: 34px; margin-right: 2px; }
+#lyrics.animate .line { transform-origin: left center; transform: scale(.92); transition: transform .45s cubic-bezier(.2, .8, .2, 1), filter .45s, color .3s; }
+#lyrics.animate .line[data-far="2"] { filter: blur(1px); }
+#lyrics.animate .line[data-far="3"] { filter: blur(1.8px); }
+#lyrics.animate .line[data-far="4"] { filter: blur(2.6px); }
+#lyrics.animate.browsing .line, #lyrics.animate .line:hover { filter: none; }
+#lyrics.animate .line.active { transform: scale(1); }
+#lyrics.animate .line.active .word { display: inline-block; color: #ffffff55; transition: color .25s, transform .35s, text-shadow .35s; }
+#lyrics.animate .line.active .word.sung { color: #fff; transform: translateY(-2px); text-shadow: 0 0 14px #ffffff66; }
+#lyrics.animate .line.active.dots .word.sung { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.25); } }
 #lyricsBar button { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--soft); }
 #lyricsBar button.on { color: var(--accent); }
 #lyrics form { display: flex; gap: 6px; }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell, net } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -48,6 +48,28 @@ async function library() {
   localFiles.clear();
   const { folder } = loadData();
   return folder ? scan(folder) : [];
+}
+
+// Letra guardada junto a la canción: "Canción.lrc" o "Canción.txt".
+async function sidecar(id) {
+  const file = localFiles.get(id);
+  if (!file) return null;
+  for (const ext of ['.lrc', '.txt']) {
+    const other = file.slice(0, -path.extname(file).length) + ext;
+    try {
+      if ((await fs.promises.stat(other)).size < 200000) return await fs.promises.readFile(other, 'utf8');
+    } catch {}
+  }
+  return null;
+}
+
+// Segunda fuente de letras (sin tiempos).
+async function lyricsOvh(artist, title) {
+  try {
+    const r = await net.fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, { signal: AbortSignal.timeout(8000) });
+    const { lyrics } = await r.json();
+    return typeof lyrics === 'string' ? lyrics : null;
+  } catch { return null; }
 }
 
 function serve(req, res) {
@@ -100,8 +122,10 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
-    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate }));
     ipcMain.handle('library', library);
+    ipcMain.handle('sidecar', (_e, id) => sidecar(String(id)));
+    ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
     ipcMain.handle('version', () => updater.current());
     ipcMain.handle('update', () => updater.install(win));
     ipcMain.handle('checkUpdate', (_e, manual) => updater.check(!!manual));

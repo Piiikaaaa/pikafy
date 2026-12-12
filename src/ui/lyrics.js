@@ -1,4 +1,4 @@
-/* Letras sincronizadas desde LRCLIB (lrclib.net), una base de datos abierta. */
+/* Letras de varias fuentes: archivo local, LRCLIB, descripción del vídeo y lyrics.ovh. */
 const lyr = { on: true, key: '', lines: [], active: -1, offset: 0, cache: new Map(), userScroll: 0, plain: false, editing: false };
 
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -70,6 +70,50 @@ async function findLyrics(t, duration) {
   return best;
 }
 
+// Muchos vídeos oficiales incluyen la letra en la descripción, tras un título "Letra".
+function fromDescription(text) {
+  const lines = text.split('\n').map((x) => x.trim());
+  const start = lines.findIndex((x) => /^[^\p{L}]*(letra|lyrics)(\s*\/\s*(letra|lyrics))?([^\p{L}].{0,40})?$/iu.test(x) && !/https?:|\b(by|por):/i.test(x));
+  if (start < 0) return null;
+  const out = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/https?:|www\.|©|℗|^#|^@|^(s[ií]gue|follow|suscr|subscribe|cr[eé]ditos|credits|prod|instagram|tiktok)\b/i.test(line) || /^[-_=*]{3,}/.test(line)) break;
+    if (line || out.at(-1)) out.push(line);
+  }
+  return out.filter(Boolean).length >= 8 ? out.join('\n').trim() : null;
+}
+async function videoDescription(id) {
+  if (!state.ytKey) return null;
+  try {
+    const data = await json(`https://www.googleapis.com/youtube/v3/videos?${new URLSearchParams({ part: 'snippet', id, key: state.ytKey })}`);
+    return fromDescription(data.items?.[0]?.snippet?.description || '');
+  } catch { return null; }
+}
+const asLyrics = (text, source) => (parseLrc(text).length ? { syncedLyrics: text, source } : { plainLyrics: text, source });
+
+// Prueba las fuentes por orden; la sincronizada tiene preferencia.
+async function findAll(t, duration) {
+  if (t.source === 'local') {
+    const text = await window.pikafy.sidecar(t.id);
+    if (text?.trim()) return asLyrics(text, 'tu archivo');
+  }
+  let found = null, error = null;
+  try { found = await findLyrics(t, duration); } catch (e) { error = e; }
+  if (found) found = { ...found, source: 'LRCLIB' };
+  if (found?.syncedLyrics || found?.plainLyrics || found?.instrumental) return found;
+  if (t.source === 'youtube') {
+    const text = await videoDescription(t.id);
+    if (text) return { plainLyrics: text, source: 'la descripción del vídeo' };
+  }
+  const info = songInfo(t);
+  if (info.artist && info.title) {
+    const text = (await window.pikafy.lyricsOvh(info.artist, info.title))?.replace(/^Paroles de la chanson.*\n/i, '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+    if (text) return { plainLyrics: text, source: 'lyrics.ovh' };
+  }
+  if (error) throw error;
+  return found;
+}
+
 const position = () => (current()?.source === 'youtube' ? yt?.getCurrentTime?.() || 0 : audio.currentTime);
 const duration = () => (current()?.source === 'youtube' ? yt?.getDuration?.() || 0 : audio.duration || 0);
 
@@ -84,6 +128,7 @@ function updateSide() {
   $('#lyricsButton').classList.toggle('on', lyr.on);
 }
 function message(text) {
+  $('#source').textContent = '';
   lyr.lines = [];
   lyr.plain = false;
   $('#sync').hidden = true;
@@ -102,6 +147,7 @@ function captions(on) {
 const action = (text, onclick) => el('button', { className: 'chip', textContent: text, onclick });
 function showLyrics(found) {
   lyr.editing = false;
+  $('#source').textContent = found?.source ? `Fuente: ${found.source}` : '';
   const synced = found?.syncedLyrics ? parseLrc(found.syncedLyrics) : [];
   const words = synced.length || found?.plainLyrics;
   captions(!words);
@@ -114,20 +160,47 @@ function showLyrics(found) {
   }
   if (!synced.length) {
     message('Letra sin tiempos: el avance es aproximado.');
+    $('#source').textContent = found.source ? `Fuente: ${found.source}` : '';
     lyr.plain = true;
     $('#lyrics').append(...found.plainLyrics.split('\n').map((text) => el('div', { className: 'line plain', textContent: text })));
     return;
   }
   lyr.plain = false;
-  lyr.lines = synced;
+  // Puntos animados durante la introducción.
+  lyr.lines = synced[0].time > 4 ? [{ time: 0, text: '• • •' }, ...synced] : synced;
   lyr.active = -1;
   $('#sync').hidden = false;
-  $('#lyrics').replaceChildren(...lyr.lines.map((l) => el('button', { className: 'line', textContent: l.text, onclick: () => {
-    const to = Math.max(l.time + lyr.offset, 0);
-    if (current().source === 'youtube') yt.seekTo(to, true); else audio.currentTime = to;
-    lyr.userScroll = 0;
-  } })));
+  $('#lyrics').replaceChildren(...lyr.lines.map((l) => {
+    const dots = l.text === '• • •';
+    const words = dots ? ['•', '•', '•'] : l.text.split(' ');
+    return el('button', { className: `line${dots ? ' dots' : ''}`, onclick: () => {
+      const to = Math.max(l.time + lyr.offset, 0);
+      if (current().source === 'youtube') yt.seekTo(to, true); else audio.currentTime = to;
+      lyr.userScroll = 0;
+    } }, ...words.flatMap((w) => [el('span', { className: 'word', textContent: w }), ' ']));
+  }));
 }
+// Reparte la duración de la línea entre sus palabras según su longitud (aproximado).
+function sing(now) {
+  const line = lyr.lines[lyr.active];
+  const node = $('#lyrics').children[lyr.active];
+  if (!line || !node) return;
+  const words = node.querySelectorAll('.word');
+  const gap = (lyr.lines[lyr.active + 1]?.time ?? line.time + 5) - line.time;
+  const letters = [...words].reduce((n, w) => n + w.textContent.length + 1, 0);
+  const span = line.text === '• • •' ? gap : Math.min(gap * 0.9, letters * 0.11 + 0.6);
+  let before = 0;
+  for (const w of words) {
+    w.classList.toggle('sung', now - line.time >= (before / letters) * span);
+    before += w.textContent.length + 1;
+  }
+}
+function setAnimation(on) {
+  state.animate = on;
+  $('#animate').classList.toggle('on', on);
+  $('#lyrics').classList.toggle('animate', on);
+}
+
 // La letra elegida a mano se guarda y tiene prioridad.
 function useLyrics(found) {
   state.myLyrics[lyr.key] = { syncedLyrics: found.syncedLyrics || null, plainLyrics: found.plainLyrics || null };
@@ -176,7 +249,7 @@ async function tickLyrics() {
     if (state.myLyrics[wanted]) return showLyrics(state.myLyrics[wanted]);
     message('Buscando la letra…');
     try {
-      if (!lyr.cache.has(wanted)) lyr.cache.set(wanted, await findLyrics(t, duration()));
+      if (!lyr.cache.has(wanted)) lyr.cache.set(wanted, await findAll(t, duration()));
       if (lyr.key === wanted && !lyr.editing) showLyrics(lyr.cache.get(wanted));
     } catch {
       if (lyr.key !== wanted || lyr.editing) return;
@@ -191,20 +264,29 @@ async function tickLyrics() {
     // Deja un margen para la introducción y el final.
     const progress = Math.min(Math.max((position() / duration() - 0.08) / 0.84, 0), 1);
     const lines = box.querySelectorAll('.line');
-    if (lines.length) box.scrollTo({ top: Math.max(lines[Math.floor(progress * (lines.length - 1))].offsetTop - box.clientHeight * 0.3, 0), behavior: 'smooth' });
+    if (lines.length) box.scrollTo({ top: Math.max(lines[Math.floor(progress * (lines.length - 1))].offsetTop - box.clientHeight * 0.3, 0), behavior: state.animate ? 'smooth' : 'auto' });
   }
   if (!lyr.lines.length) return;
   const now = position() - lyr.offset;
   let i = lyr.lines.findIndex((l) => l.time > now + 0.15);
   i = (i === -1 ? lyr.lines.length : i) - 1;
-  if (i === lyr.active) return;
+  if (i === lyr.active) {
+    $('#lyrics').classList.toggle('browsing', Date.now() - lyr.userScroll < 4000);
+    if (state.animate) sing(now);
+    return;
+  }
   lyr.active = i;
   const box = $('#lyrics');
-  [...box.children].forEach((n, k) => { n.classList.toggle('active', k === i); n.classList.toggle('past', k < i); });
+  [...box.children].forEach((n, k) => {
+    n.classList.toggle('active', k === i);
+    n.classList.toggle('past', k < i);
+    n.dataset.far = Math.min(Math.abs(k - Math.max(i, 0)), 4);
+  });
+  if (state.animate) sing(now);
   // Si estás desplazándote a mano, no se mueve durante unos segundos.
   if (Date.now() - lyr.userScroll < 4000) return;
   const line = box.children[Math.max(i, 0)];
-  box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.3, behavior: 'smooth' });
+  box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.3, behavior: state.animate ? 'smooth' : 'auto' });
 }
 // Ajuste manual: muchos videoclips tienen una introducción que el disco no tiene.
 const showOffset = () => ($('#offset').textContent = `${lyr.offset > 0 ? '+' : ''}${lyr.offset.toFixed(1)} s`);
@@ -216,6 +298,7 @@ function nudge(by) {
   showOffset();
 }
 $('#editLyrics').onclick = openEditor;
+$('#animate').onclick = () => { setAnimation(!state.animate); save(); };
 $('#captions').onclick = () => captions(!lyr.captions);
 $('#earlier').onclick = () => nudge(-0.5);
 $('#later').onclick = () => nudge(0.5);
@@ -227,4 +310,5 @@ $('#lyricsButton').onclick = () => {
   updateSide();
 };
 updateSide();
-setInterval(tickLyrics, 200);
+setAnimation(state.animate);
+setInterval(tickLyrics, 100);

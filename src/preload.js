@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('pikafy', {
   update: () => ipcRenderer.invoke('update'),
   checkUpdate: (manual) => ipcRenderer.invoke('checkUpdate', manual),
   ready: () => ipcRenderer.invoke('ready'),
+  sidecar: (id) => ipcRenderer.invoke('sidecar', id),
+  lyricsOvh: (artist, title) => ipcRenderer.invoke('lyricsOvh', artist, title),
   library: () => ipcRenderer.invoke('library'),
   pickFolder: () => ipcRenderer.invoke('pickFolder'),
   onControl: (fn) => ipcRenderer.on('control', (_e, action) => fn(action)),

@@ -1,6 +1,6 @@
 # Pikafy
 
-Reproductor de música personal para Windows (Electron): YouTube (reproductor oficial), Audius, radios, música local y letras sincronizadas.
+Reproductor de música personal para Windows (Electron): YouTube (reproductor oficial), Audius, radios, música local y letras (archivo .lrc local, LRCLIB, descripción del vídeo y lyrics.ovh).
 
 ## Actualizaciones
 
