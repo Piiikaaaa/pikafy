@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = new Audio();
 const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música' };
-const state = { view: 'home', recent: [], profile: '', offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+const state = { view: 'home', recent: [], profile: '', avatar: '', following: [], plays: {}, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0;
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -122,6 +122,7 @@ async function start() {
   const t = current();
   if (!t) return;
   state.recent = [t, ...state.recent.filter((r) => key(r) !== key(t))].slice(0, 30);
+  countPlay(t);
   save();
   const run = ++loadRun;
   stopAll();
@@ -189,11 +190,14 @@ function showNow() {
   $('#title').textContent = t?.title || 'Nada sonando';
   $('#artist').textContent = t ? `${t.artist} · ${NAMES[t.source]}` : '';
   $('#art').replaceChildren(cover(t?.art));
+  updateFollow();
 }
 
-/* ---------- Inicio y biblioteca ---------- */
+/* ---------- Biblioteca, listas y perfil ---------- */
 // Iconos propios de trazo, en una cuadrícula de 24x24.
 const ICONS = {
+  heart: '<path class="fill" d="M12 20.5S3 15 3 9a4.5 4.5 0 0 1 9-1.5A4.5 4.5 0 0 1 21 9c0 6-9 11.5-9 11.5z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   lyrics: '<path d="M4 4h16v13H11l-5 4v-4H4z"/><path d="M8 9h3v3H8zM13 9h3v3h-3z"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
   home: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>',
@@ -224,56 +228,132 @@ function icon(name) {
 }
 const paintIcons = () => document.querySelectorAll('[data-icon]').forEach((n) => n.prepend(icon(n.dataset.icon)));
 
-function cover(art) {
-  const box = el('div', { className: 'cover' }, icon('note'));
+function cover(art, ic = 'note') {
+  const box = el('div', { className: 'cover' }, icon(ic));
   if (art) box.append(el('img', { src: art.replace('/default.jpg', '/hqdefault.jpg').replace('150x150', '480x480'), alt: '', onerror() { this.remove(); } }));
   return box;
 }
+
 const card = (title, subtitle, art, onclick) =>
   el('button', { className: 'card', onclick }, cover(art), el('strong', { textContent: title }), el('span', { textContent: subtitle }));
 const trackCards = (list) => el('div', { className: 'cards' }, ...list.map((t, i) => card(t.title, t.artist, t.art, () => playFrom(list, i))));
-function hero(kicker, title, subtitle, color, list, art) {
-  const b = el('button', { className: `hero ${color}`, onclick: () => (list.length ? playFrom(list, 0) : toast('Todavía no hay nada que reproducir aquí')) });
-  if (art) b.append(cover(art));
-  b.append(el('div', { className: 'caption' }, el('small', { textContent: kicker }), el('strong', { textContent: title }), el('span', { textContent: subtitle })));
-  return b;
-}
 async function loadHome() {
   await Promise.all([['audius', searchAudius], ['radio', searchRadio]].map(async ([k, fn]) => {
     try { state.home[k] = await fn(''); } catch { state.home[k] = []; }
-    if (['home', 'new', 'radio'].includes(state.view)) renderContent();
+    if (state.view === 'home') renderContent();
   }));
 }
-function homeView() {
-  const { audius = [], radio = [] } = state.home;
-  const last = state.recent[0];
-  const nodes = [
-    el('h3', { textContent: 'Top selecciones para ti' }),
-    el('div', { className: 'heroes' },
-      hero('Novedad', audius[0]?.title || 'Tendencias', audius[0]?.artist || 'Audius', 'dusk', audius, audius[0]?.art),
-      hero('Volver a escuchar', last?.title || 'Tu historial', last?.artist || 'Aún vacío', 'sand', state.recent, last?.art),
-      hero('Hecho para ti', `Emisora de ${state.profile || 'ti'}`, 'Radios en directo', 'pink', radio),
-      hero('Tus favoritos', 'Mezcla personal', `${state.favorites.length} canciones`, 'orange', state.favorites)),
-  ];
-  if (last) nodes.push(el('h3', { textContent: 'Reproducciones recientes' }), trackCards(state.recent.slice(0, 15)));
-  if (audius.length) nodes.push(el('h3', { textContent: 'Tendencias' }), trackCards(audius.slice(0, 15)));
-  return nodes;
-}
-function groupView(field, empty) {
-  const all = new Map([...state.library, ...state.favorites, ...state.playlists.flatMap((p) => p.tracks)].map((t) => [key(t), t]));
-  const groups = new Map();
-  for (const t of all.values()) {
-    if (!t[field]) continue;
-    if (!groups.has(t[field])) groups.set(t[field], []);
-    groups.get(t[field]).push(t);
-  }
-  if (state.group && groups.has(state.group)) return [el('h3', { textContent: state.group }), ...rows(groups.get(state.group))];
-  if (!groups.size) return [note(empty)];
-  return [el('div', { className: 'cards wrap' }, ...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, list]) =>
-    card(name, `${list.length} canciones`, list.find((t) => t.art)?.art, () => { state.group = name; renderContent(); })))];
+const note = (text) => el('p', { textContent: text });
+const owner = () => state.profile || 'Tú';
+const openList = () => (state.view.startsWith('list:') ? state.playlists[Number(state.view.split(':')[1])] : null);
+function searchFor(q) {
+  state.query = q;
+  $('#find input').value = q;
+  go('search');
+  search();
 }
 
-/* ---------- Interfaz ---------- */
+/* Reproducciones del mes (solo en este equipo) */
+const artistName = (t) => (t.artist || '').replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim();
+const monthKey = () => new Date().toISOString().slice(0, 7);
+function countPlay(t) {
+  const name = t.source === 'radio' ? '' : artistName(t);
+  if (!name) return;
+  const month = (state.plays[monthKey()] ||= {});
+  const a = (month[name] ||= { n: 0, art: '' });
+  a.n++;
+  if (t.art && !a.art && !t.art.startsWith('data:')) a.art = t.art;
+  for (const k of Object.keys(state.plays).sort().slice(0, -12)) delete state.plays[k];
+}
+const topArtists = () => Object.entries(state.plays[monthKey()] || {}).sort((x, y) => y[1].n - x[1].n).slice(0, 10);
+
+/* Artistas seguidos */
+const isFollowing = (name) => state.following.some((f) => f.name === name);
+function toggleFollow(name, art) {
+  state.following = isFollowing(name) ? state.following.filter((f) => f.name !== name) : [...state.following, { name, art: art || '' }];
+  save();
+  updateFollow();
+  if (state.view === 'profile') renderContent();
+}
+function updateFollow() {
+  const t = current();
+  const name = t && t.source !== 'radio' ? artistName(t) : '';
+  $('#follow').hidden = !name;
+  $('#follow').textContent = name && isFollowing(name) ? 'Siguiendo' : 'Seguir';
+}
+const followButton = (name, art) => el('button', { className: 'chip follow', textContent: isFollowing(name) ? 'Siguiendo' : 'Seguir', onclick: () => toggleFollow(name, art) });
+const artistCard = (name, art, sub) => el('div', { className: 'card artist' },
+  el('button', { className: 'plain', onclick: () => searchFor(name) }, cover(art, 'user'), el('strong', { textContent: name }), el('span', { textContent: sub })),
+  followButton(name, art));
+
+/* Imágenes y ventanas */
+function pickImage(done) {
+  const input = el('input', { type: 'file', accept: 'image/*', hidden: true });
+  input.onchange = async () => {
+    const file = input.files[0];
+    input.remove();
+    if (!file) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      const side = Math.min(bmp.width, bmp.height), size = 400;
+      const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+      canvas.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+      done(canvas.toDataURL('image/jpeg', 0.85));
+    } catch { toast('No se pudo leer esa imagen.'); }
+  };
+  document.body.append(input);
+  input.click();
+}
+function modal(title, ...body) {
+  const close = () => { $('#modal').hidden = true; $('#modal').replaceChildren(); };
+  $('#modal').replaceChildren(el('div', { className: 'dialog' }, el('h2', { textContent: title }), ...body));
+  $('#modal').hidden = false;
+  $('#modal').onmousedown = (e) => { if (e.target.id === 'modal') close(); };
+  return close;
+}
+function picker(draft, field, round) {
+  const pic = el('button', { type: 'button', className: `picture${round ? ' round' : ''}`, title: 'Elegir imagen', onclick: () => pickImage((url) => { draft[field] = url; paint(); }) });
+  const paint = () => pic.replaceChildren(cover(draft[field], round ? 'user' : 'note'), el('span', { className: 'cap', textContent: 'Elegir foto' }));
+  paint();
+  return pic;
+}
+function editPlaylist(p) {
+  const draft = { cover: p?.cover || '' };
+  const name = el('input', { value: p?.name || '', placeholder: 'Mi lista', maxLength: 80 });
+  const desc = el('textarea', { rows: 4, maxLength: 300, placeholder: 'Añade una descripción opcional', value: p?.desc || '' });
+  const pub = el('input', { type: 'checkbox', checked: p ? p.public !== false : true });
+  const buttons = el('div', { className: 'buttons' });
+  const close = modal(p ? 'Editar lista' : 'Crear lista',
+    el('div', { className: 'grid' }, picker(draft, 'cover'), el('div', { className: 'fields' }, name, desc, el('label', { className: 'check' }, pub, 'Lista pública (aparece en tu perfil)'))),
+    buttons);
+  if (p) buttons.append(el('button', { className: 'chip danger', textContent: 'Borrar lista', onclick() {
+    if (this.textContent !== '¿Seguro?') { this.textContent = '¿Seguro?'; return; }
+    state.playlists.splice(state.playlists.indexOf(p), 1);
+    save(); close(); go('home');
+  } }));
+  buttons.append(el('button', { className: 'chip', textContent: 'Cancelar', onclick: close }), el('button', { className: 'primary', textContent: 'Guardar', onclick: () => {
+    const title = name.value.trim();
+    if (!title) return name.focus();
+    const data = { name: title, desc: desc.value.trim(), cover: draft.cover, public: pub.checked };
+    if (p) Object.assign(p, data); else { p = { ...data, tracks: [] }; state.playlists.push(p); }
+    save(); close();
+    go(`list:${state.playlists.indexOf(p)}`);
+  } }));
+  name.focus();
+}
+function editProfile() {
+  const draft = { avatar: state.avatar };
+  const name = el('input', { value: state.profile, maxLength: 40, placeholder: 'Tu nombre' });
+  const close = modal('Editar perfil',
+    el('div', { className: 'grid' }, picker(draft, 'avatar', true), el('div', { className: 'fields' }, name)),
+    el('div', { className: 'buttons' }, el('button', { className: 'chip', textContent: 'Cancelar', onclick: () => close() }), el('button', { className: 'primary', textContent: 'Guardar', onclick: () => {
+      state.profile = name.value.trim();
+      state.avatar = draft.avatar;
+      save(); close(); render();
+    } })));
+  name.focus();
+}
+
 function trackRow(t, list, i, playlist) {
   const fav = state.favorites.some((f) => key(f) === key(t));
   const art = t.art ? el('img', { src: t.art, alt: '', onerror() { this.replaceWith(el('div', { className: 'noimg' })); } }) : el('div', { className: 'noimg' });
@@ -298,33 +378,103 @@ function trackRow(t, list, i, playlist) {
   return row;
 }
 const rows = (list, playlist) => list.map((t, i) => trackRow(t, list, i, playlist));
-const note = (text) => el('p', { textContent: text });
-const openList = () => state.playlists[Number(state.view.split(':')[1])];
 
+/* Vistas */
+function pageHeader(o) {
+  const art = o.coverNode || el(o.onCover ? 'button' : 'div', { className: 'big', title: o.onCover ? 'Cambiar imagen' : '', onclick: o.onCover }, cover(o.art, o.round ? 'user' : 'note'));
+  if (o.round) art.classList.add('round');
+  return el('div', { className: 'hdr' }, art, el('div', { className: 'htext' },
+    el('small', { textContent: o.kind }),
+    el(o.onTitle ? 'button' : 'h1', { className: 'title', textContent: o.title, onclick: o.onTitle }),
+    ...(o.desc ? [el('p', { className: 'desc', textContent: o.desc })] : []),
+    el('div', { className: 'meta' }, ...o.meta)));
+}
+function listPage(o) {
+  const actions = el('div', { className: 'actions' },
+    el('button', { className: 'bigplay', title: 'Reproducir', onclick: () => (o.tracks.length ? playFrom(o.tracks, 0) : toast('La lista está vacía')) }, icon('play')),
+    el('button', { className: 'iconbtn', title: 'Aleatorio', onclick: () => {
+      if (!o.tracks.length) return toast('La lista está vacía');
+      state.shuffle = true;
+      $('#shuffle').classList.add('on');
+      playFrom(o.tracks, Math.floor(Math.random() * o.tracks.length));
+    } }, icon('shuffle')),
+    ...(o.extra || []));
+  return [pageHeader(o), actions, ...(o.tracks.length ? rows(o.tracks, o.p) : [note(o.empty)])];
+}
+const libItems = () => [
+  { view: 'favorites', title: 'Canciones que te gustan', sub: `Lista • ${state.favorites.length} canciones`, node: el('div', { className: 'cover liked' }, icon('heart')) },
+  { view: 'local', title: 'Mi música', sub: `Carpeta • ${state.library.length} canciones`, art: '' },
+  ...state.playlists.map((p, i) => ({ view: `list:${i}`, title: p.name, sub: `Lista • ${owner()}`, art: p.cover || p.tracks.find((t) => t.art)?.art })),
+];
+function renderLibrary() {
+  $('#libList').replaceChildren(...libItems().map((o) => {
+    const b = el('button', { className: `libitem${state.view === o.view ? ' on' : ''}`, onclick: () => go(o.view) }, o.node || cover(o.art),
+      el('div', {}, el('strong', { textContent: o.title }), el('span', { textContent: o.sub })));
+    b.dataset.view = o.view;
+    return b;
+  }));
+}
+function homeView() {
+  const { audius = [], radio = [] } = state.home;
+  const tiles = libItems().slice(0, 8).map((o) => el('button', { className: 'tile', onclick: () => go(o.view) }, o.node || cover(o.art), el('span', { textContent: o.title })));
+  const nodes = [el('div', { className: 'tiles' }, ...tiles)];
+  if (state.recent.length) nodes.push(el('h3', { textContent: 'Reproducciones recientes' }), trackCards(state.recent.slice(0, 15)));
+  if (radio.length) nodes.push(el('h3', { textContent: 'Emisoras recomendadas' }), trackCards(radio.slice(0, 15)));
+  if (audius.length) nodes.push(el('h3', { textContent: 'Tendencias en Audius' }), trackCards(audius.slice(0, 15)));
+  return nodes;
+}
+function profileView() {
+  const pubs = state.playlists.map((p, i) => [p, i]).filter(([p]) => p.public !== false);
+  const top = topArtists();
+  return [
+    pageHeader({
+      kind: 'Perfil', title: owner(), round: true, art: state.avatar, onCover: editProfile, onTitle: editProfile,
+      meta: [`${pubs.length} listas públicas`, ' • ', el('span', { title: 'Para tener seguidores hace falta un servicio en línea', textContent: '0 seguidores' }), ' • ',
+        el('button', { className: 'linklike', textContent: `Sigue a ${state.following.length} artistas`, onclick: () => $('#following').scrollIntoView({ behavior: 'smooth' }) })],
+    }),
+    el('h3', { textContent: 'Artistas más escuchados este mes' }),
+    el('div', { className: 'hint', textContent: 'Solo visibles para ti' }),
+    top.length ? el('div', { className: 'cards' }, ...top.map(([n, a]) => artistCard(n, a.art, `${a.n} reproducciones`))) : note('Escucha música y aquí aparecerán tus artistas del mes.'),
+    el('h3', { textContent: 'Listas públicas' }),
+    pubs.length ? el('div', { className: 'cards' }, ...pubs.map(([p, i]) => card(p.name, p.desc || `De ${owner()}`, p.cover || p.tracks.find((t) => t.art)?.art, () => go(`list:${i}`)))) : note('Tus listas aparecerán aquí. Pulsa Crear en la biblioteca.'),
+    el('h3', { id: 'following', textContent: 'Siguiendo' }),
+    state.following.length ? el('div', { className: 'cards' }, ...state.following.map((f) => artistCard(f.name, f.art, 'Artista'))) : note('Aún no sigues a nadie. Pulsa Seguir junto al artista que suena.'),
+  ];
+}
+function settingsView() {
+  const lookUp = el('button', { className: 'primary', textContent: 'Buscar actualizaciones', onclick: async () => {
+    lookUp.disabled = true;
+    const msg = await window.pikafy.checkUpdate(true);
+    lookUp.disabled = false;
+    if (msg) toast(msg);
+  } });
+  const input = el('input', { type: 'password', value: state.ytKey, placeholder: 'Clave de API de YouTube', size: 48 });
+  return [
+    el('h2', { className: 'ptitle', textContent: 'Ajustes' }),
+    el('h3', { textContent: 'Actualizaciones' }),
+    el('p', { textContent: `Versión instalada: ${state.version}. Las nuevas se instalan solas y se aplican al volver a abrir la app.` }),
+    el('p', {}, lookUp),
+    el('p', {}, el('button', { className: 'chip', textContent: 'Instalar desde un archivo…', onclick: async () => { const msg = await window.pikafy.update(); if (msg) toast(msg); } })),
+    el('h3', { textContent: 'YouTube' }),
+    el('p', { textContent: 'Para buscar en YouTube necesitas una clave gratuita: crea un proyecto en Google Cloud, activa "YouTube Data API v3" y crea una clave de API. Tiene un límite diario de búsquedas.' }),
+    el('p', {}, el('a', { href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', target: '_blank', textContent: 'Abrir Google Cloud' })),
+    el('p', {}, input, ' ', el('button', { className: 'primary', textContent: 'Guardar', onclick: () => { state.ytKey = input.value.trim(); save(); toast('Clave guardada'); } })),
+  ];
+}
 function renderHeader() {
   const h = $('#header');
-  if (state.view === 'search') {
-    const input = el('input', { value: state.query, placeholder: '¿Qué quieres escuchar? (o pega un enlace de YouTube)', type: 'search' });
-    const form = el('form', { onsubmit: (e) => { e.preventDefault(); state.query = input.value; search(); } }, input);
-    const chips = [['all', 'Todo'], ...Object.entries(NAMES)].map(([id, name]) => el('button', { className: `chip${state.filter === id ? ' on' : ''}`, textContent: name, onclick: () => { state.query = input.value; state.filter = id; search(); } }));
-    h.replaceChildren(form, ...chips);
-    return;
-  }
-  const p = state.view.startsWith('list:') ? openList() : null;
-  const title = p?.name || { home: 'Inicio', new: 'Novedades', radio: 'Radio', added: 'Añadido recientemente', artists: 'Artistas', albums: 'Álbumes', local: 'Canciones', favorites: 'Canciones favoritas', playlists: 'Todas las playlists', queue: 'Cola', settings: 'Ajustes' }[state.view];
-  h.replaceChildren(el('h2', { textContent: title }));
-  if (['local', 'added'].includes(state.view)) h.append(el('button', { className: 'primary', textContent: 'Elegir carpeta', onclick: async () => { state.library = await window.pikafy.pickFolder(); render(); } }));
-  if (p) h.append(el('button', { className: 'chip', textContent: 'Borrar lista', onclick() {
-    // Pide un segundo clic antes de borrar.
-    if (this.textContent !== '¿Seguro?') { this.textContent = '¿Seguro?'; return; }
-    state.playlists.splice(state.playlists.indexOf(p), 1); state.view = 'playlists'; save(); render();
-  } }));
+  h.hidden = state.view !== 'search';
+  if (state.view !== 'search') return;
+  h.replaceChildren(...[['all', 'Todo'], ...Object.entries(NAMES)].map(([id, name]) => el('button', { className: `chip${state.filter === id ? ' on' : ''}`, textContent: name, onclick: () => { state.filter = id; search(); } })));
 }
 function renderContent() {
   const c = $('#content');
   const scroll = c.scrollTop;
+  const v = state.view;
+  const p = openList();
   let nodes = [];
-  if (state.view === 'search') {
+  if (v === 'home') nodes = homeView();
+  else if (v === 'search') {
     for (const [s, r] of Object.entries(state.results)) {
       nodes.push(el('h3', { textContent: NAMES[s] }));
       if (r.loading) nodes.push(note('Buscando…'));
@@ -332,53 +482,30 @@ function renderContent() {
       else if (!r.tracks.length) nodes.push(note(s === 'youtube' && !state.query ? 'Escribe algo para buscar en YouTube.' : 'Sin resultados.'));
       else nodes.push(...rows(r.tracks));
     }
-  } else if (state.view === 'home') nodes = homeView();
-  else if (state.view === 'new') nodes = state.home.audius?.length ? [trackCards(state.home.audius)] : [note('Sin novedades ahora mismo. Comprueba tu conexión.')];
-  else if (state.view === 'radio') nodes = state.home.radio?.length ? [trackCards(state.home.radio)] : [note('No se han podido cargar las radios. Comprueba tu conexión.')];
-  else if (state.view === 'added') nodes = state.library.length ? rows([...state.library].sort((x, y) => y.added - x.added).slice(0, 100)) : [note('Elige tu carpeta de música.')];
-  else if (state.view === 'artists') nodes = groupView('artist', 'Aquí aparecerán los artistas de tu música, favoritos y listas.');
-  else if (state.view === 'albums') nodes = groupView('album', 'Cada carpeta de tu música aparece aquí como un álbum.');
-  else if (state.view === 'playlists') nodes = state.playlists.length ? [el('div', { className: 'cards wrap' }, ...state.playlists.map((p, i) => card(p.name, `${p.tracks.length} canciones`, p.tracks.find((t) => t.art)?.art, () => go(`list:${i}`))))] : [note('Crea una lista con el botón + de Playlists.')];
-  else if (state.view === 'local') nodes = state.library.length ? rows(state.library) : [note('Elige la carpeta donde tienes tus MP3, FLAC, M4A, OGG o WAV.')];
-  else if (state.view === 'favorites') nodes = state.favorites.length ? rows(state.favorites) : [note('Pulsa ♡ en cualquier canción para guardarla aquí.')];
-  else if (state.view === 'queue') nodes = state.queue.length ? rows(state.queue) : [note('La cola está vacía.')];
-  else if (state.view === 'settings') {
-    const name = el('input', { value: state.profile, maxLength: 40 });
-    const lookUp = el('button', { className: 'primary', textContent: 'Buscar actualizaciones', onclick: async () => {
-      lookUp.disabled = true;
-      const msg = await window.pikafy.checkUpdate(true);
-      lookUp.disabled = false;
-      if (msg) toast(msg);
-    } });
-    const input = el('input', { type: 'password', value: state.ytKey, placeholder: 'Clave de API de YouTube', size: 48 });
-    nodes = [
-      el('h3', { textContent: 'Actualizaciones' }),
-      el('p', { textContent: `Versión instalada: ${state.version}. Las nuevas se instalan solas y se aplican al volver a abrir la app.` }),
-      el('p', {}, lookUp),
-      el('p', {}, el('button', { className: 'chip', textContent: 'Instalar desde un archivo…', onclick: async () => { const msg = await window.pikafy.update(); if (msg) toast(msg); } })),
-      el('h3', { textContent: 'Perfil y YouTube' }),
-      el('p', {}, 'Tu nombre: ', name, ' ', el('button', { className: 'primary', textContent: 'Guardar', onclick: () => { state.profile = name.value.trim(); $('#profileName').textContent = state.profile; save(); toast('Nombre guardado'); } })),
-      el('p', { textContent: 'Para buscar en YouTube necesitas una clave gratuita: crea un proyecto en Google Cloud, activa "YouTube Data API v3" y crea una clave de API. Tiene un límite diario de búsquedas.' }),
-      el('p', {}, el('a', { href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', target: '_blank', textContent: 'Abrir Google Cloud' })),
-      el('p', {}, input, ' ', el('button', { className: 'primary', textContent: 'Guardar', onclick: () => { state.ytKey = input.value.trim(); save(); toast('Clave guardada'); } })),
-    ];
-  } else if (openList()) nodes = openList().tracks.length ? rows(openList().tracks, openList()) : [note('Lista vacía. Añade canciones con "+ Lista".')];
+  } else if (v === 'favorites') nodes = listPage({ kind: 'Lista', title: 'Canciones que te gustan', coverNode: el('div', { className: 'big' }, el('div', { className: 'cover liked' }, icon('heart'))), meta: [el('b', { textContent: owner() }), ` • ${state.favorites.length} canciones`], tracks: state.favorites, empty: 'Pulsa ♡ en cualquier canción para guardarla aquí.' });
+  else if (v === 'local') nodes = listPage({ kind: 'Carpeta', title: 'Mi música', art: '', meta: [`${state.library.length} canciones`], tracks: state.library, empty: 'Elige la carpeta donde tienes tus MP3, FLAC, M4A, OGG o WAV.',
+    extra: [el('button', { className: 'chip', textContent: 'Elegir carpeta', onclick: async () => { state.library = await window.pikafy.pickFolder(); render(); } })] });
+  else if (p) nodes = listPage({ kind: p.public !== false ? 'Lista pública' : 'Lista privada', title: p.name, desc: p.desc, art: p.cover || p.tracks.find((t) => t.art)?.art, onCover: () => editPlaylist(p),
+    meta: [el('b', { textContent: owner() }), ` • ${p.tracks.length} canciones`], tracks: p.tracks, p, empty: 'Lista vacía. Busca canciones y añádelas con "+ Lista".',
+    extra: [el('button', { className: 'chip', textContent: 'Nombre e información', onclick: () => editPlaylist(p) })] });
+  else if (v === 'profile') nodes = profileView();
+  else if (v === 'queue') nodes = [el('h2', { className: 'ptitle', textContent: 'Cola' }), ...(state.queue.length ? rows(state.queue) : [note('La cola está vacía.')])];
+  else if (v === 'settings') nodes = settingsView();
+  else nodes = homeView();
   c.replaceChildren(...nodes);
   c.scrollTop = scroll;
 }
-function renderNav() {
-  $('#lists').replaceChildren(...state.playlists.map((p, i) => el('button', { textContent: p.name, className: state.view === `list:${i}` ? 'on sub' : 'sub', onclick: () => go(`list:${i}`) })));
-  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+function renderTop() {
+  $('#avatar').replaceChildren(state.avatar ? el('img', { src: state.avatar, alt: '' }) : el('b'));
 }
 function render() {
-  renderNav();
-  // No se redibuja la cabecera mientras se escribe en ella.
-  if (!$('#header').contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') renderHeader();
+  renderLibrary();
+  renderTop();
+  renderHeader();
   if (!(state.view === 'settings' && $('#content').contains(document.activeElement))) renderContent();
 }
 function go(view) {
   state.view = view;
-  state.group = null;
   $('#content').scrollTop = 0;
   document.activeElement?.blur();
   render();
@@ -386,30 +513,19 @@ function go(view) {
 
 paintIcons();
 updatePlayButton();
-document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => go(b.dataset.view)));
+$('#homeBtn').onclick = () => go('home');
+$('#queueBtn').onclick = () => go('queue');
+$('#create').onclick = () => editPlaylist(null);
+$('#avatar').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
+document.addEventListener('click', () => ($('#menu').hidden = true));
+$('#menuProfile').onclick = () => go('profile');
+$('#menuSettings').onclick = () => go('settings');
+$('#follow').onclick = () => { const t = current(); if (t) toggleFollow(artistName(t), t.art); };
 $('#find').onsubmit = (e) => {
   e.preventDefault();
-  state.query = e.target.querySelector('input').value;
+  state.query = $('#find input').value;
   go('search');
   search();
-};
-for (const [button, target] of [['#toggleLibrary', '#libraryItems'], ['#toggleLists', '#listItems']])
-  $(button).onclick = (e) => e.currentTarget.classList.toggle('closed', ($(target).hidden = !$(target).hidden));
-$('#addList').onclick = () => {
-  $('#listItems').hidden = false;
-  $('#toggleLists').classList.remove('closed');
-  $('#newList').hidden = false;
-  $('#newList input').focus();
-};
-$('#newList').onsubmit = (e) => {
-  e.preventDefault();
-  const input = e.target.querySelector('input');
-  const name = input.value.trim();
-  if (!name) return;
-  state.playlists.push({ name, tracks: [] });
-  input.value = '';
-  e.target.hidden = true;
-  save(); go(`list:${state.playlists.length - 1}`);
 };
 $('#play').onclick = toggle;
 $('#next').onclick = next;
@@ -448,10 +564,9 @@ window.pikafy.onControl((action) => {
 
 (async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays']) if (data[k] !== undefined) state[k] = data[k];
   $('#volume').value = state.volume;
   audio.volume = state.volume / 100;
-  $('#profileName').textContent = state.profile;
   render();
   state.library = await window.pikafy.library();
   render();

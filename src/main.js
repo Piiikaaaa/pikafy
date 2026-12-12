@@ -102,8 +102,8 @@ function serve(req, res) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 840, minWidth: 1100, minHeight: 600,
-    backgroundColor: '#1c1c1e', autoHideMenuBar: true, title: 'Pikafy',
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c1c1e', symbolColor: '#ffffff', height: 34 },
+    backgroundColor: '#000000', autoHideMenuBar: true, title: 'Pikafy',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: 64 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), autoplayPolicy: 'no-user-gesture-required' },
   });
   win.removeMenu();
@@ -122,7 +122,7 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
-    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays }));
     ipcMain.handle('library', library);
     ipcMain.handle('sidecar', (_e, id) => sidecar(String(id)));
     ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
