@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = new Audio();
-const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música' };
-const state = { view: 'home', recent: [], profile: '', avatar: '', following: [], plays: {}, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música', people: 'Personas' };
+const state = { view: 'home', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0;
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -12,7 +12,7 @@ function el(tag, props = {}, ...kids) {
 }
 const key = (t) => `${t.source}:${t.id}`;
 const current = () => state.queue[state.index];
-const save = () => window.pikafy.save(state);
+const save = () => { window.pikafy.save(state); if (typeof queueSync === 'function') queueSync(); };
 const time = (s) => (isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 const decode = (s) => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
 let toastTimer;
@@ -64,7 +64,7 @@ async function searchYouTube(q) {
   return data.items.map((i) => ({ source: 'youtube', id: i.id.videoId, title: decode(i.snippet.title), artist: decode(i.snippet.channelTitle), art: i.snippet.thumbnails?.default?.url }));
 }
 const searchLocal = async (q) => state.library.filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(q.toLowerCase())).slice(0, 100);
-const SOURCES = { youtube: searchYouTube, audius: searchAudius, radio: searchRadio, local: searchLocal };
+const SOURCES = { youtube: searchYouTube, audius: searchAudius, radio: searchRadio, local: searchLocal, people: (q) => searchPeople(q) };
 
 async function search() {
   const run = ++searchRun;
@@ -295,10 +295,10 @@ function pickImage(done) {
     if (!file) return;
     try {
       const bmp = await createImageBitmap(file);
-      const side = Math.min(bmp.width, bmp.height), size = 400;
+      const side = Math.min(bmp.width, bmp.height), size = 360;
       const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
       canvas.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
-      done(canvas.toDataURL('image/jpeg', 0.85));
+      done(canvas.toDataURL('image/jpeg', 0.8));
     } catch { toast('No se pudo leer esa imagen.'); }
   };
   document.body.append(input);
@@ -335,7 +335,7 @@ function editPlaylist(p) {
     const title = name.value.trim();
     if (!title) return name.focus();
     const data = { name: title, desc: desc.value.trim(), cover: draft.cover, public: pub.checked };
-    if (p) Object.assign(p, data); else { p = { ...data, tracks: [] }; state.playlists.push(p); }
+    if (p) Object.assign(p, data); else { p = { ...data, id: crypto.randomUUID(), tracks: [] }; state.playlists.push(p); }
     save(); close();
     go(`list:${state.playlists.indexOf(p)}`);
   } }));
@@ -350,6 +350,7 @@ function editProfile() {
       state.profile = name.value.trim();
       state.avatar = draft.avatar;
       save(); close(); render();
+      if (online()) pushProfile().then(() => save(), (e) => toast(e.message));
     } })));
   name.focus();
 }
@@ -426,20 +427,32 @@ function homeView() {
 function profileView() {
   const pubs = state.playlists.map((p, i) => [p, i]).filter(([p]) => p.public !== false);
   const top = topArtists();
-  return [
+  const on = online();
+  if (on && !social.loaded) loadSocial();
+  const to = (sel) => () => ($(sel) || $('#following')).scrollIntoView({ behavior: 'smooth' });
+  const nodes = [
     pageHeader({
       kind: 'Perfil', title: owner(), round: true, art: state.avatar, onCover: editProfile, onTitle: editProfile,
-      meta: [`${pubs.length} listas públicas`, ' • ', el('span', { title: 'Para tener seguidores hace falta un servicio en línea', textContent: '0 seguidores' }), ' • ',
-        el('button', { className: 'linklike', textContent: `Sigue a ${state.following.length} artistas`, onclick: () => $('#following').scrollIntoView({ behavior: 'smooth' }) })],
+      meta: [`${pubs.length} listas públicas`, ' • ',
+        on ? el('button', { className: 'linklike', textContent: `${social.followers.length} seguidores`, onclick: to('#fans') }) : el('span', { title: 'Conecta tu cuenta para tener seguidores', textContent: '0 seguidores' }), ' • ',
+        el('button', { className: 'linklike', textContent: on ? `Sigue a ${social.following.length} usuarios` : `Sigue a ${state.following.length} artistas`, onclick: to('#friends') })],
     }),
+    on ? el('p', {}, `Cuenta en línea: ${state.cloud.email} `, el('button', { className: 'chip', textContent: 'Cerrar sesión', onclick: () => signOut() }))
+      : el('div', { className: 'accountbox' }, el('p', { textContent: 'Conecta tu cuenta para que tus amigos puedan encontrarte, seguirte y ver tus listas públicas.' }), el('button', { className: 'primary', textContent: 'Conectar con amigos', onclick: accountDialog })),
     el('h3', { textContent: 'Artistas más escuchados este mes' }),
     el('div', { className: 'hint', textContent: 'Solo visibles para ti' }),
     top.length ? el('div', { className: 'cards' }, ...top.map(([n, a]) => artistCard(n, a.art, `${a.n} reproducciones`))) : note('Escucha música y aquí aparecerán tus artistas del mes.'),
     el('h3', { textContent: 'Listas públicas' }),
     pubs.length ? el('div', { className: 'cards' }, ...pubs.map(([p, i]) => card(p.name, p.desc || `De ${owner()}`, p.cover || p.tracks.find((t) => t.art)?.art, () => go(`list:${i}`)))) : note('Tus listas aparecerán aquí. Pulsa Crear en la biblioteca.'),
-    el('h3', { id: 'following', textContent: 'Siguiendo' }),
-    state.following.length ? el('div', { className: 'cards' }, ...state.following.map((f) => artistCard(f.name, f.art, 'Artista'))) : note('Aún no sigues a nadie. Pulsa Seguir junto al artista que suena.'),
   ];
+  if (on) nodes.push(
+    el('h3', { id: 'friends', textContent: 'Amigos que sigues' }),
+    social.following.length ? el('div', { className: 'cards' }, ...social.following.map(personCard)) : note('Busca a tus amigos por su nombre en el buscador y pulsa Seguir.'),
+    el('h3', { id: 'fans', textContent: 'Te siguen' }),
+    social.followers.length ? el('div', { className: 'cards' }, ...social.followers.map(personCard)) : note('Todavía no te sigue nadie.'));
+  nodes.push(el('h3', { id: 'following', textContent: 'Artistas que sigues' }),
+    state.following.length ? el('div', { className: 'cards' }, ...state.following.map((f) => artistCard(f.name, f.art, 'Artista'))) : note('Aún no sigues a ningún artista. Pulsa Seguir junto al artista que suena.'));
+  return nodes;
 }
 function settingsView() {
   const lookUp = el('button', { className: 'primary', textContent: 'Buscar actualizaciones', onclick: async () => {
@@ -476,6 +489,16 @@ function renderContent() {
   if (v === 'home') nodes = homeView();
   else if (v === 'search') {
     for (const [s, r] of Object.entries(state.results)) {
+      if (s === 'people') {
+        if (!online()) { if (state.filter === 'people') nodes.push(note('Conecta tu cuenta en el Perfil para buscar amigos.')); continue; }
+        if (!state.query.trim()) { if (state.filter === 'people') nodes.push(note('Escribe un nombre para buscar amigos.')); continue; }
+        nodes.push(el('h3', { textContent: 'Personas' }));
+        if (r.loading) nodes.push(note('Buscando…'));
+        else if (r.error) nodes.push(note(`No disponible: ${r.error}`));
+        else if (!r.tracks.length) nodes.push(note('Sin resultados.'));
+        else nodes.push(el('div', { className: 'cards' }, ...r.tracks.map(personCard)));
+        continue;
+      }
       nodes.push(el('h3', { textContent: NAMES[s] }));
       if (r.loading) nodes.push(note('Buscando…'));
       else if (r.error) nodes.push(note(`No disponible: ${r.error}`));
@@ -489,6 +512,7 @@ function renderContent() {
     meta: [el('b', { textContent: owner() }), ` • ${p.tracks.length} canciones`], tracks: p.tracks, p, empty: 'Lista vacía. Busca canciones y añádelas con "+ Lista".',
     extra: [el('button', { className: 'chip', textContent: 'Nombre e información', onclick: () => editPlaylist(p) })] });
   else if (v === 'profile') nodes = profileView();
+  else if (v.startsWith('user:') || v.startsWith('rlist:')) nodes = userView();
   else if (v === 'queue') nodes = [el('h2', { className: 'ptitle', textContent: 'Cola' }), ...(state.queue.length ? rows(state.queue) : [note('La cola está vacía.')])];
   else if (v === 'settings') nodes = settingsView();
   else nodes = homeView();
@@ -564,7 +588,7 @@ window.pikafy.onControl((action) => {
 
 (async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud']) if (data[k] !== undefined) state[k] = data[k];
   $('#volume').value = state.volume;
   audio.volume = state.volume / 100;
   render();
@@ -578,4 +602,5 @@ window.pikafy.onControl((action) => {
   autoUpdate();
   setInterval(autoUpdate, 60 * 60 * 1000);
   loadHome();
+  cloudStart();
 })();

@@ -1,0 +1,232 @@
+/* Servicio en línea (Supabase): cuentas, seguidores y listas públicas entre amigos. */
+const CLOUD = { url: 'https://hfcqqkythowujaavgkav.supabase.co', key: 'sb_publishable_FHx-HEpMLfpACRza-S-_LQ_QAmxi0Rd' };
+const social = { followers: [], following: [], loaded: false, loading: false };
+const online = () => !!state.cloud?.refresh;
+const UUID = /^[0-9a-f-]{36}$/i;
+const fit = (s) => (s && s.length < 149000 ? s : null);
+
+function explain(d) {
+  const m = d?.msg || d?.message || d?.error_description || d?.error || '';
+  if (d?.code === '23505' || /duplicate key/i.test(m)) return 'Ese nombre ya está en uso.';
+  if (/already registered|user_already_exists/i.test(`${m} ${d?.error_code || d?.code}`)) return 'Ese correo ya tiene una cuenta. Pulsa "Ya tengo cuenta".';
+  if (/invalid login/i.test(m)) return 'Correo o contraseña incorrectos.';
+  if (/at least 6|weak_password/i.test(`${m} ${d?.error_code}`)) return 'La contraseña debe tener al menos 6 caracteres.';
+  if (/valid email|invalid.*email|email_address_invalid/i.test(`${m} ${d?.error_code}`)) return 'Ese correo no es válido.';
+  if (/rate limit/i.test(m)) return 'Demasiados intentos. Espera unos minutos.';
+  return m || 'Error del servicio en línea.';
+}
+
+let refreshing = null;
+function freshToken() {
+  if (state.cloud.exp - Date.now() / 1000 > 60) return Promise.resolve();
+  refreshing ||= (async () => {
+    try {
+      const data = await cloudFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: state.cloud.refresh }, auth: false });
+      setSession(data);
+    } catch (e) {
+      if (e.status >= 400 && e.status < 500) { signOut(true); throw new Error('Tu sesión ha caducado. Vuelve a iniciar sesión.'); }
+      throw e;
+    } finally { refreshing = null; }
+  })();
+  return refreshing;
+}
+async function cloudFetch(path, { method = 'GET', body, headers = {}, auth = true } = {}) {
+  const h = { apikey: CLOUD.key, 'Content-Type': 'application/json', ...headers };
+  if (auth) {
+    if (!online()) throw new Error('Conecta tu cuenta primero.');
+    await freshToken();
+    h.Authorization = `Bearer ${state.cloud.access}`;
+  }
+  let r;
+  try { r = await fetch(CLOUD.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) }); }
+  catch { throw new Error('No hay conexión con el servicio en línea.'); }
+  const text = await r.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch {}
+  if (!r.ok) throw Object.assign(new Error(explain(data)), { status: r.status });
+  return data;
+}
+function setSession(d) {
+  state.cloud = { access: d.access_token, refresh: d.refresh_token, exp: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600), uid: d.user?.id || state.cloud?.uid, email: d.user?.email || state.cloud?.email };
+  window.pikafy.save(state);
+}
+function signOut(silent) {
+  state.cloud = null;
+  social.followers = []; social.following = []; social.loaded = false;
+  lastSig = '';
+  window.pikafy.save(state);
+  if (!silent) toast('Sesión cerrada');
+  render();
+}
+
+/* Perfil */
+async function pushProfile() {
+  const name = (state.profile || state.cloud.email.split('@')[0]).trim().slice(0, 40);
+  try {
+    await cloudFetch('/rest/v1/profiles?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { id: state.cloud.uid, name, avatar: fit(state.avatar) } });
+  } catch (e) { throw Object.assign(e, { needName: /nombre/.test(e.message) }); }
+  state.profile = name;
+}
+async function pullProfile() {
+  const [row] = await cloudFetch(`/rest/v1/profiles?select=name,avatar&id=eq.${state.cloud.uid}`);
+  if (row) { state.profile = row.name; if (row.avatar) state.avatar = row.avatar; } else await pushProfile();
+}
+async function authenticate(mode, email, password, name) {
+  const data = await cloudFetch(mode === 'signup' ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password }, auth: false });
+  if (!data.access_token) throw new Error('Revisa tu correo para confirmar la cuenta y luego pulsa "Ya tengo cuenta".');
+  setSession(data);
+  state.cloud.email = email;
+  social.loaded = false;
+  if (mode === 'signup') { state.profile = name; await pushProfile(); } else await pullProfile();
+  window.pikafy.save(state);
+  queueSync(true);
+}
+
+/* Listas públicas */
+let syncTimer, lastSig = '';
+function queueSync(now) {
+  if (!online()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncLists, now ? 0 : 3000);
+}
+async function syncLists() {
+  if (!online()) return;
+  let added = false;
+  for (const p of state.playlists) if (!p.id) { p.id = crypto.randomUUID(); added = true; }
+  const pubs = state.playlists.filter((p) => p.public !== false);
+  const rows = pubs.map((p) => ({
+    owner: state.cloud.uid, local_id: p.id, name: p.name, descr: p.desc || '', cover: fit(p.cover),
+    // Las canciones de tu carpeta no se pueden reproducir en otros equipos.
+    tracks: p.tracks.filter((t) => t.source !== 'local').map(({ source, id, title, artist, art, url }) => ({ source, id, title, artist, art: art || null, url: url || null })),
+  }));
+  const sig = JSON.stringify(rows);
+  if (added) window.pikafy.save(state);
+  if (sig === lastSig) return;
+  try {
+    if (rows.length) await cloudFetch('/rest/v1/public_playlists?on_conflict=owner,local_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })) });
+    const mine = await cloudFetch(`/rest/v1/public_playlists?select=local_id&owner=eq.${state.cloud.uid}`);
+    const keep = new Set(pubs.map((p) => p.id));
+    for (const m of mine) if (!keep.has(m.local_id)) await cloudFetch(`/rest/v1/public_playlists?owner=eq.${state.cloud.uid}&local_id=eq.${encodeURIComponent(m.local_id)}`, { method: 'DELETE' });
+    lastSig = sig;
+  } catch { /* se reintenta en el próximo cambio */ }
+}
+
+/* Seguidores */
+const profilesById = (ids) => (ids.length ? cloudFetch(`/rest/v1/profiles?select=id,name,avatar&id=in.(${ids.join(',')})`) : []);
+async function loadSocial() {
+  if (!online() || social.loading) return;
+  social.loading = true;
+  try {
+    const uid = state.cloud.uid;
+    const [a, b] = await Promise.all([cloudFetch(`/rest/v1/follows?select=follower&followee=eq.${uid}`), cloudFetch(`/rest/v1/follows?select=followee&follower=eq.${uid}`)]);
+    [social.followers, social.following] = await Promise.all([profilesById(a.map((x) => x.follower)), profilesById(b.map((x) => x.followee))]);
+    social.loaded = true;
+  } catch { social.loaded = true; }
+  social.loading = false;
+  if (state.view === 'profile') renderContent();
+}
+const isFollowingUser = (id) => social.following.some((p) => p.id === id);
+async function toggleFollowUser(p) {
+  try {
+    if (isFollowingUser(p.id)) await cloudFetch(`/rest/v1/follows?follower=eq.${state.cloud.uid}&followee=eq.${p.id}`, { method: 'DELETE' });
+    else await cloudFetch('/rest/v1/follows', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: { follower: state.cloud.uid, followee: p.id } });
+    social.loaded = false; social.loading = false;
+    await loadSocial();
+    if (state.remote?.id === p.id) await loadRemote(p.id);
+    renderContent();
+  } catch (e) { toast(e.message); }
+}
+const userButton = (p) => el('button', { className: 'chip follow', textContent: isFollowingUser(p.id) ? 'Siguiendo' : 'Seguir', onclick: () => toggleFollowUser(p) });
+const personCard = (p) => el('div', { className: 'card artist' },
+  el('button', { className: 'plain', onclick: () => go(p.id === state.cloud?.uid ? 'profile' : `user:${p.id}`) }, cover(p.avatar, 'user'), el('strong', { textContent: p.name }), el('span', { textContent: 'Perfil' })),
+  ...(p.id === state.cloud?.uid ? [] : [userButton(p)]));
+async function searchPeople(q) {
+  const text = q.replace(/[*,()%]/g, ' ').trim();
+  if (!online() || !text) return [];
+  const list = await cloudFetch(`/rest/v1/profiles?select=id,name,avatar&name=ilike.${encodeURIComponent(`*${text}*`)}&limit=12`);
+  return list.filter((p) => p.id !== state.cloud.uid);
+}
+
+/* Perfil de otra persona */
+let loadingRemote = '';
+async function loadRemote(id) {
+  if (!UUID.test(id) || loadingRemote === id) return;
+  loadingRemote = id;
+  try {
+    const [prof, lists, fers, fing] = await Promise.all([
+      cloudFetch(`/rest/v1/profiles?select=id,name,avatar&id=eq.${id}`),
+      cloudFetch(`/rest/v1/public_playlists?select=local_id,name,descr,cover,tracks&owner=eq.${id}&order=updated_at.desc`),
+      cloudFetch(`/rest/v1/follows?select=follower&followee=eq.${id}`),
+      cloudFetch(`/rest/v1/follows?select=followee&follower=eq.${id}`),
+    ]);
+    if (!prof[0]) throw new Error('Ese perfil ya no existe.');
+    state.remote = { id, profile: prof[0], lists, followers: fers.length, following: fing.length };
+  } catch (e) { state.remote = { id, error: e.message }; }
+  loadingRemote = '';
+  if (state.view === `user:${id}`) renderContent();
+}
+function userView() {
+  const v = state.view, r = state.remote;
+  if (v.startsWith('rlist:')) {
+    const l = r?.lists?.[Number(v.slice(6))];
+    if (!l) return [note('Lista no disponible.')];
+    return listPage({ kind: 'Lista pública', title: l.name, desc: l.descr, art: l.cover || l.tracks.find((t) => t.art)?.art, meta: [el('b', { textContent: r.profile.name }), ` • ${l.tracks.length} canciones`], tracks: l.tracks, empty: 'Esta lista está vacía.',
+      extra: [el('button', { className: 'chip', textContent: 'Ver perfil', onclick: () => go(`user:${r.id}`) })] });
+  }
+  const id = v.slice(5);
+  if (!r || r.id !== id) { loadRemote(id); return [note('Cargando perfil…')]; }
+  if (r.error) return [note(r.error)];
+  return [
+    pageHeader({ kind: 'Perfil', title: r.profile.name, round: true, art: r.profile.avatar, meta: [`${r.lists.length} listas públicas`, ` • ${r.followers} seguidores • Sigue a ${r.following} usuarios`] }),
+    el('div', { className: 'actions' }, userButton(r.profile)),
+    el('h3', { textContent: 'Listas públicas' }),
+    r.lists.length ? el('div', { className: 'cards' }, ...r.lists.map((l, i) => card(l.name, l.descr || `${l.tracks.length} canciones`, l.cover || l.tracks.find((t) => t.art)?.art, () => go(`rlist:${i}`)))) : note('Todavía no ha publicado listas.'),
+  ];
+}
+
+/* Ventana de cuenta */
+function accountDialog() {
+  let mode = 'signin';
+  const email = el('input', { type: 'email', placeholder: 'Correo', autocomplete: 'email' });
+  const pass = el('input', { type: 'password', placeholder: 'Contraseña (mínimo 6 caracteres)' });
+  const name = el('input', { placeholder: 'Tu nombre (único; lo verán tus amigos)', maxLength: 40, value: state.profile || '' });
+  const msg = el('p', { className: 'err' });
+  const main = el('button', { className: 'primary' });
+  const switcher = el('button', { className: 'linklike' });
+  const paint = () => {
+    email.hidden = pass.hidden = mode === 'name';
+    name.hidden = mode === 'signin';
+    switcher.hidden = mode === 'name';
+    main.textContent = { signin: 'Entrar', signup: 'Crear cuenta', name: 'Guardar nombre' }[mode];
+    switcher.textContent = mode === 'signup' ? 'Ya tengo cuenta' : 'Crear una cuenta nueva';
+  };
+  const close = modal('Conectar con amigos', el('p', { textContent: 'Con tu cuenta tus amigos pueden encontrarte, seguirte y ver tus listas públicas. Favoritos, historial y listas privadas se quedan en tu PC.' }),
+    el('div', { className: 'fields' }, email, pass, name), msg, el('div', { className: 'buttons' }, switcher, el('button', { className: 'chip', textContent: 'Cancelar', onclick: () => close() }), main));
+  switcher.onclick = () => { mode = mode === 'signup' ? 'signin' : 'signup'; msg.textContent = ''; paint(); };
+  main.onclick = async () => {
+    msg.textContent = '';
+    main.disabled = true;
+    try {
+      if (mode === 'name') { state.profile = name.value.trim(); await pushProfile(); }
+      else {
+        if (!email.value.trim() || !pass.value) throw new Error('Escribe tu correo y tu contraseña.');
+        if (mode === 'signup' && !name.value.trim()) throw new Error('Elige un nombre.');
+        await authenticate(mode, email.value.trim(), pass.value, name.value.trim());
+      }
+      window.pikafy.save(state);
+      close(); toast('Conectado'); render(); loadSocial();
+    } catch (e) {
+      msg.textContent = e.message;
+      if (e.needName) { mode = 'name'; msg.textContent = 'Ese nombre ya está en uso. Elige otro.'; paint(); }
+    }
+    main.disabled = false;
+  };
+  paint();
+  email.focus();
+}
+
+function cloudStart() {
+  if (!online()) return;
+  queueSync(true);
+  loadSocial();
+}
