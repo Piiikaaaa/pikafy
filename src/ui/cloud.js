@@ -159,6 +159,7 @@ async function syncLibraryOnce() {
     await cloudFetch('/rest/v1/user_data?on_conflict=owner', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { owner: uid, data: libDoc(), updated_at: at } });
     state.sync = { uid, at, sig: libSig() };
   } else state.sync = { uid, at: row.updated_at, sig: libSig() };
+  purgeAudius();
   window.pikafy.save(state);
   if (changed) { render(); updateFollow(); }
 }
@@ -262,7 +263,7 @@ function userView() {
   if (v.startsWith('rlist:')) {
     const l = r?.lists?.[Number(v.slice(6))];
     if (!l) return [note('Lista no disponible.')];
-    return listPage({ kind: 'Lista pública', title: l.name, desc: l.descr, art: l.cover || l.tracks.find((t) => t.art)?.art, meta: [el('b', { textContent: r.profile.name }), ` • ${l.tracks.length} canciones`], tracks: l.tracks, empty: 'Esta lista está vacía.',
+    return listPage({ kind: 'Lista pública', title: l.name, desc: l.descr, art: l.cover || l.tracks.find((t) => t.art)?.art, meta: [el('b', { textContent: r.profile.name }), ` • ${l.tracks.length} canciones`], tracks: l.tracks.filter((t) => t.source !== 'audius'), empty: 'Esta lista está vacía.',
       extra: [el('button', { className: 'chip', textContent: 'Ver perfil', onclick: () => go(`user:${r.id}`) })] });
   }
   const id = v.slice(5);
@@ -281,7 +282,7 @@ let listenTimer;
 const cleanText = (s, n = 200) => (typeof s === 'string' ? s.slice(0, n) : '');
 // Lo que llega de otra persona se valida antes de poder reproducirse.
 function safeTrack(x) {
-  if (!x || !['youtube', 'audius', 'radio'].includes(x.source) || typeof x.id !== 'string' || !x.id) return null;
+  if (!x || !['youtube', 'radio'].includes(x.source) || typeof x.id !== 'string' || !x.id) return null;
   const t = { source: x.source, id: cleanText(x.id, 80), title: cleanText(x.title), artist: cleanText(x.artist), art: /^https:\/\//.test(x.art || '') ? x.art : '' };
   if (x.source === 'radio') { if (!/^https?:\/\//.test(x.url || '')) return null; t.url = x.url; }
   return t;

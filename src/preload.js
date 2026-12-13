@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('pikafy', {
   ready: () => ipcRenderer.invoke('ready'),
   sidecar: (id) => ipcRenderer.invoke('sidecar', id),
   lyricsOvh: (artist, title) => ipcRenderer.invoke('lyricsOvh', artist, title),
+  geniusSearch: (q) => ipcRenderer.invoke('geniusSearch', q),
+  geniusPage: (url) => ipcRenderer.invoke('geniusPage', url),
   library: () => ipcRenderer.invoke('library'),
   pickFolder: () => ipcRenderer.invoke('pickFolder'),
   onControl: (fn) => ipcRenderer.on('control', (_e, action) => fn(action)),

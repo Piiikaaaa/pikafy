@@ -72,6 +72,31 @@ async function lyricsOvh(artist, title) {
   } catch { return null; }
 }
 
+// Letras de Genius: su API no incluye el texto, así que se lee la página de la canción (solo genius.com).
+const GENIUS_URL = /^https:\/\/genius\.com\/[\w%.\-]+$/;
+async function geniusSearch(q) {
+  try {
+    const r = await net.fetch(`https://genius.com/api/search/multi?per_page=5&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+    if (!r.ok) return [];
+    const data = await r.json();
+    const hits = [];
+    for (const section of data.response?.sections || []) {
+      for (const h of section.hits || []) {
+        const x = h.result;
+        if (h.type === 'song' && x?.url) hits.push({ title: String(x.title || ''), artist: String(x.primary_artist?.name || x.artist_names || ''), url: String(x.url) });
+      }
+    }
+    return hits.filter((h) => GENIUS_URL.test(h.url)).slice(0, 8);
+  } catch { return []; }
+}
+async function geniusPage(url) {
+  if (!GENIUS_URL.test(String(url))) return null;
+  try {
+    const r = await net.fetch(url, { signal: AbortSignal.timeout(10000) });
+    return r.ok ? (await r.text()).slice(0, 3000000) : null;
+  } catch { return null; }
+}
+
 function serve(req, res) {
   // Solo se atiende a la propia app.
   if (req.headers.host !== `localhost:${port}`) return res.writeHead(403).end();
@@ -122,10 +147,12 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
-    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays, cloud: d.cloud, sync: d.sync, seen: d.seen, share: d.share, last: d.last }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays, cloud: d.cloud, sync: d.sync, seen: d.seen, share: d.share, last: d.last, liveYt: d.liveYt }));
     ipcMain.handle('library', library);
     ipcMain.handle('sidecar', (_e, id) => sidecar(String(id)));
     ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
+    ipcMain.handle('geniusSearch', (_e, q) => geniusSearch(String(q)));
+    ipcMain.handle('geniusPage', (_e, url) => geniusPage(String(url)));
     ipcMain.handle('version', () => updater.current());
     ipcMain.handle('update', () => updater.install(win));
     ipcMain.handle('versionInfo', () => updater.info());

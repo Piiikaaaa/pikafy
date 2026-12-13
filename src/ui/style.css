@@ -313,3 +313,18 @@ button:active:not(:disabled) { transform: scale(.95); }
 .addbtn.pop .icon { animation: bump .35s; }
 .libitem, .row { animation: fadein .25s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
+
+#suggest { position: absolute; top: 56px; left: 0; right: 0; z-index: 12; max-height: 440px; overflow-y: auto; padding: 8px; border-radius: 10px; background: #282828; box-shadow: 0 16px 40px #000c; -webkit-app-region: no-drag; transform-origin: top; animation: popdown .16s ease-out; }
+.sugrow { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.sugrow:hover, .sugrow.sel { background: #ffffff1a; }
+.sugrow .cover { width: 48px; height: 48px; flex-shrink: 0; border-radius: 4px; }
+.sugrow.round .cover { border-radius: 50%; }
+.sugtext { flex: 1; min-width: 0; }
+.sugtext strong, .sugtext span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugtext span { color: #b3b3b3; font-size: 13px; margin-top: 2px; }
+.sugrow .addbtn { opacity: 0; }
+.sugrow:hover .addbtn, .sugrow .addbtn.on { opacity: 1; }
+.sugnote { padding: 8px; color: #b3b3b3; }
+
+#center .controls button { width: 36px; height: 36px; }
+#play .icon, .bigplay .icon, .fab .icon { display: block; }

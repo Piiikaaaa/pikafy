@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = new Audio();
-const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música', people: 'Personas' };
-const state = { view: 'home', share: true, last: null, homeTab: 'all', expanded: '', libTab: 'lists', libQuery: '', libSort: 'recent', sync: null, seen: '', update: null, offered: '', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+const NAMES = { youtube: 'YouTube', radio: 'Radio', local: 'Mi música', people: 'Personas' };
+const state = { view: 'home', liveYt: true, share: true, last: null, homeTab: 'all', expanded: '', libTab: 'lists', libQuery: '', libSort: 'recent', sync: null, seen: '', update: null, offered: '', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0, idle = false, searchedKey = '';
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -29,11 +29,6 @@ async function json(url) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
-async function searchAudius(q) {
-  const path = q ? `search?query=${encodeURIComponent(q)}&` : 'trending?';
-  const { data } = await json(`https://api.audius.co/v1/tracks/${path}app_name=pikafy`);
-  return (data || []).slice(0, 25).map((t) => ({ source: 'audius', id: String(t.id), title: t.title, artist: t.user?.name || '', art: t.artwork?.['150x150'] }));
-}
 async function searchRadio(q) {
   const params = new URLSearchParams({ limit: 25, hidebroken: true, order: 'clickcount', reverse: true });
   // Se busca por nombre de emisora y por género.
@@ -52,7 +47,10 @@ function youtubeId(text) {
   const m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([\w-]{11})/.exec(text);
   return m && m[1];
 }
+const ytCache = new Map(); // cada búsqueda gasta cuota de YouTube: se reutiliza
 async function searchYouTube(q) {
+  const cached = ytCache.get(q.trim().toLowerCase());
+  if (cached) return cached;
   const link = youtubeId(q);
   if (link) return [{ source: 'youtube', id: link, title: 'Vídeo del enlace', artist: 'YouTube', art: `https://i.ytimg.com/vi/${link}/default.jpg` }];
   if (!q) return [];
@@ -61,10 +59,13 @@ async function searchYouTube(q) {
   const data = await json(`https://www.googleapis.com/youtube/v3/search?${params}`).catch((e) => {
     throw new Error(`YouTube rechazó la búsqueda (${e.message}). Revisa la clave o el límite diario.`);
   });
-  return data.items.map((i) => ({ source: 'youtube', id: i.id.videoId, title: decode(i.snippet.title), artist: decode(i.snippet.channelTitle), art: i.snippet.thumbnails?.default?.url }));
+  const out = data.items.map((i) => ({ source: 'youtube', id: i.id.videoId, title: decode(i.snippet.title), artist: decode(i.snippet.channelTitle), art: i.snippet.thumbnails?.default?.url }));
+  if (ytCache.size > 60) ytCache.delete(ytCache.keys().next().value);
+  ytCache.set(q.trim().toLowerCase(), out);
+  return out;
 }
 const searchLocal = async (q) => state.library.filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(q.toLowerCase())).slice(0, 100);
-const SOURCES = { youtube: searchYouTube, audius: searchAudius, radio: searchRadio, local: searchLocal, people: (q) => searchPeople(q) };
+const SOURCES = { youtube: searchYouTube, radio: searchRadio, local: searchLocal, people: (q) => searchPeople(q) };
 
 async function search() {
   const run = ++searchRun;
@@ -89,7 +90,7 @@ function loadYouTube() {
     const timer = setTimeout(fail, 15000);
     const create = () => {
       yt = new YT.Player('yt', {
-        width: 340, height: 220, playerVars: { origin: location.origin },
+        width: 340, height: 220, playerVars: { origin: location.origin, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0 },
         events: {
           onReady: () => { clearTimeout(timer); resolve(yt); },
           onStateChange: (e) => {
@@ -141,7 +142,7 @@ async function start() {
       // Minimizada, el vídeo queda preparado pero no suena sin verse.
       if (document.hidden) player.cueVideoById(t.id); else player.loadVideoById(t.id);
     } else {
-      audio.src = t.source === 'local' ? `/local/${t.id}` : t.source === 'radio' ? t.url : `https://api.audius.co/v1/tracks/${encodeURIComponent(t.id)}/stream?app_name=pikafy`;
+      audio.src = t.source === 'local' ? `/local/${t.id}` : t.url;
       await audio.play();
     }
   } catch (e) {
@@ -289,7 +290,7 @@ const ICONS = {
   repeat: '<path d="M4 12V9a2 2 0 0 1 2-2h14M17 4l3 3-3 3M20 12v3a2 2 0 0 1-2 2H4M7 20l-3-3 3-3"/>',
   prev: '<path class="fill" d="M12 6v12l-9-6zM21 6v12l-9-6z"/>',
   next: '<path class="fill" d="M3 6l9 6-9 6zM12 6l9 6-9 6z"/>',
-  play: '<path class="fill" d="M7 4l13 8-13 8z"/>',
+  play: '<path class="fill" d="M7.500 5v14l10.500-7z"/>',
   pause: '<path class="fill" d="M6 5h4v14H6zM14 5h4v14h-4z"/>',
   volume: '<path class="fill" d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
   queue: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
@@ -320,7 +321,7 @@ const card = (title, subtitle, art, onclick) =>
   el('button', { className: 'card', onclick }, el('div', { className: 'artbox' }, cover(art), el('span', { className: 'fab' }, icon('play'))), el('strong', { textContent: title }), el('span', { textContent: subtitle }));
 const trackCards = (list, wrap) => el('div', { className: `cards${wrap ? ' wrap' : ''}` }, ...list.map((t, i) => card(t.title, t.artist, t.art, () => playFrom(list, i))));
 async function loadHome() {
-  await Promise.all([['audius', searchAudius], ['radio', searchRadio]].map(async ([k, fn]) => {
+  await Promise.all([['radio', searchRadio]].map(async ([k, fn]) => {
     try { state.home[k] = await fn(''); } catch { state.home[k] = []; }
     if (state.view === 'home') renderContent();
   }));
@@ -334,6 +335,113 @@ function searchFor(q) {
   go('search');
   search();
 }
+
+// Audius ya no está en la app: se quitan sus canciones guardadas.
+function purgeAudius() {
+  let n = 0;
+  const strip = (list) => { const keep = list.filter((t) => t.source !== 'audius'); n += list.length - keep.length; return keep; };
+  state.favorites = strip(state.favorites);
+  state.recent = strip(state.recent);
+  for (const p of state.playlists) p.tracks = strip(p.tracks);
+  if (state.last) {
+    const cur = state.last.queue[state.last.index];
+    state.last.queue = state.last.queue.filter((t) => t.source !== 'audius');
+    state.last.index = Math.max(state.last.queue.findIndex((t) => cur && key(t) === key(cur)), 0);
+    if (!state.last.queue.length) state.last = null;
+  }
+  return n;
+}
+
+/* Buscador en vivo: resultados mientras escribes, como en Spotify */
+const radioCache = new Map();
+let sugRun = 0, sugTimer = 0, sugSel = -1;
+const sug = { q: '', local: [], yt: [], radio: [], people: [], pending: false };
+const hideSuggest = () => { $('#suggest').hidden = true; sugSel = -1; };
+function localMatches(q) {
+  const low = q.toLowerCase();
+  const has = (...s) => s.join(' ').toLowerCase().includes(low);
+  const out = [];
+  state.playlists.forEach((p, i) => { if (has(p.name)) out.push({ kind: 'list', title: p.name, sub: `Lista • ${owner()}`, art: p.cover || p.tracks.find((t) => t.art)?.art, pick: () => go(`list:${i}`) }); });
+  for (const f of state.following) if (has(f.name)) out.push({ kind: 'artist', title: f.name, sub: 'Artista', art: f.art, pick: () => searchFor(f.name) });
+  const seen = new Set();
+  for (const t of [...state.library, ...state.favorites, ...state.recent]) {
+    if (out.length >= 8 || seen.has(key(t)) || !has(t.title, t.artist)) continue;
+    seen.add(key(t));
+    out.push({ kind: 'track', track: t, title: t.title, sub: `Canción • ${t.artist}`, art: t.art });
+  }
+  return out;
+}
+function paintSuggest() {
+  const box = $('#suggest');
+  if (!sug.q) return hideSuggest();
+  const rows = [{ kind: 'all', title: `Buscar “${sug.q}”`, sub: 'Ver todos los resultados', pick: () => { $('#find').requestSubmit(); } }];
+  rows.push(...sug.local);
+  const mapTracks = (list, label) => list.map((t, i) => ({ kind: 'track', track: t, list, i, title: t.title, sub: `${label} • ${t.artist}`, art: t.art }));
+  rows.push(...mapTracks(sug.yt, 'Canción'), ...mapTracks(sug.radio, 'Radio'));
+  for (const p of sug.people) rows.push({ kind: 'artist', title: p.name, sub: 'Perfil', art: p.avatar, pick: () => go(`user:${p.id}`) });
+  box.replaceChildren(...rows.map((r) => {
+    const row = el('div', { className: `sugrow${r.kind === 'artist' ? ' round' : ''}`, tabIndex: -1, onclick: () => {
+      hideSuggest();
+      if (r.kind === 'track') playFrom(r.list || [r.track], r.i || 0); else r.pick();
+    } },
+    r.kind === 'all' ? el('div', { className: 'cover' }, icon('search')) : cover(r.art, r.kind === 'artist' ? 'user' : 'note'),
+    el('div', { className: 'sugtext' }, el('strong', { textContent: r.title }), el('span', { textContent: r.sub })));
+    if (r.kind === 'track') {
+      const add = el('button', { type: 'button', className: 'addbtn', onclick: (e) => { e.stopPropagation(); openAddMenu(r.track, add); } });
+      paintAddBtn(add, r.track);
+      row.append(add);
+    }
+    return row;
+  }), ...(sug.pending ? [el('p', { className: 'sugnote', textContent: 'Buscando…' })] : []));
+  box.hidden = false;
+  const rowsNow = [...box.querySelectorAll('.sugrow')];
+  if (sugSel >= rowsNow.length) sugSel = -1;
+  rowsNow[sugSel]?.classList.add('sel');
+}
+async function liveSearch(q) {
+  const run = ++sugRun;
+  sug.q = q; sug.local = q.length >= 1 ? localMatches(q) : []; sug.yt = []; sug.radio = []; sug.people = []; sug.pending = false;
+  if (!q) return hideSuggest();
+  const cachedYt = ytCache.get(q.toLowerCase());
+  if (cachedYt) sug.yt = cachedYt.slice(0, 6);
+  sugSel = -1;
+  paintSuggest();
+  if (q.length < 3) return;
+  // Cada fuente se enseña en cuanto llega, sin esperar a las demás.
+  const arrive = (apply) => (r) => { if (run !== sugRun) return; apply(r); paintSuggest(); };
+  const jobs = [];
+  if (state.liveYt !== false && state.ytKey && !cachedYt) jobs.push(searchYouTube(q).then(arrive((r) => { sug.yt = r.slice(0, 6); })));
+  const low = q.toLowerCase();
+  jobs.push((radioCache.has(low) ? Promise.resolve(radioCache.get(low)) : searchRadio(q).then((r) => { radioCache.set(low, r); return r; })).then(arrive((r) => { sug.radio = r.slice(0, 3); })));
+  if (online()) jobs.push(searchPeople(q).then(arrive((r) => { sug.people = r.slice(0, 3); })));
+  sug.pending = true;
+  paintSuggest();
+  await Promise.allSettled(jobs);
+  if (run !== sugRun) return;
+  sug.pending = false;
+  paintSuggest();
+}
+$('#find input').oninput = (e) => {
+  clearTimeout(sugTimer);
+  const q = e.target.value.trim();
+  if (!q) { sugRun++; return hideSuggest(); }
+  // Lo guardado aparece al instante; las búsquedas en internet esperan a que dejes de escribir.
+  sug.q = q; sug.local = localMatches(q); sug.yt = ytCache.get(q.toLowerCase())?.slice(0, 6) || []; sug.radio = []; sug.people = []; sug.pending = false;
+  sugSel = -1;
+  paintSuggest();
+  sugTimer = setTimeout(() => liveSearch(q), 550);
+};
+$('#find input').onfocus = (e) => { if (e.target.value.trim() && sug.q === e.target.value.trim()) paintSuggest(); };
+$('#find input').onkeydown = (e) => {
+  const rows = [...document.querySelectorAll('#suggest .sugrow')];
+  if (e.key === 'Escape') hideSuggest();
+  else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length && !$('#suggest').hidden) {
+    e.preventDefault();
+    sugSel = (sugSel + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+    rows.forEach((r, i) => r.classList.toggle('sel', i === sugSel));
+    rows[sugSel].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter' && sugSel > 0 && rows[sugSel]) { e.preventDefault(); rows[sugSel].click(); }
+};
 
 /* Reproducciones del mes (solo en este equipo) */
 const artistName = (t) => (t.artist || '').replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim();
@@ -603,7 +711,7 @@ function renderLibrary() {
   }));
 }
 function homeView() {
-  const { audius = [], radio = [] } = state.home;
+  const { radio = [] } = state.home;
   const tab = state.homeTab;
   const chips = el('div', { className: 'homechips' }, ...[['all', 'Todo'], ['music', 'Música'], ['radio', 'Radio']].map(([id, name]) =>
     el('button', { className: `chip${tab === id ? ' on' : ''}`, textContent: name, onclick: () => { state.homeTab = id; state.expanded = ''; renderContent(); } })));
@@ -616,7 +724,6 @@ function homeView() {
   };
   if (tab !== 'radio' && state.recent.length) section('recent', 'Reproducciones recientes', state.recent);
   if (tab !== 'music' && radio.length) section('radio', 'Emisoras recomendadas', radio);
-  if (tab !== 'radio' && audius.length) section('audius', 'Tendencias en Audius', audius);
   if (nodes.length === 1) nodes.push(note('Aquí aparecerán tus reproducciones y recomendaciones.'));
   return nodes;
 }
@@ -673,6 +780,7 @@ function settingsView() {
     el('p', {}, lookUp),
     el('p', {}, el('button', { className: 'chip', textContent: 'Instalar desde un archivo…', onclick: async () => { const msg = await window.pikafy.update(); if (msg) toast(msg); } })),
     el('h3', { textContent: 'YouTube' }),
+    el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: state.liveYt !== false, onchange: (e) => { state.liveYt = e.target.checked; save(); } }), 'Buscar en YouTube mientras escribo (cada búsqueda gasta cuota diaria de tu clave)'),
     el('p', { textContent: 'Para buscar en YouTube necesitas una clave gratuita: crea un proyecto en Google Cloud, activa "YouTube Data API v3" y crea una clave de API. Tiene un límite diario de búsquedas.' }),
     el('p', {}, el('a', { href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', target: '_blank', textContent: 'Abrir Google Cloud' })),
     el('p', {}, input, ' ', el('button', { className: 'primary', textContent: 'Guardar', onclick: () => { state.ytKey = input.value.trim(); save(); toast('Clave guardada'); } })),
@@ -786,6 +894,7 @@ document.addEventListener('click', (e) => {
   $('#menu').hidden = true;
   if (!e.target.closest('#addMenu')) closeAddMenu();
   if (!e.target.closest('#friendsPanel')) $('#friendsPanel').hidden = true;
+  if (!e.target.closest('#find, #addMenu')) hideSuggest();
 });
 $('#menuProfile').onclick = () => (online() ? go('profile') : accountDialog('signin'));
 $('#menuSign').onclick = () => logout();
@@ -793,6 +902,7 @@ $('#menuSettings').onclick = () => go('settings');
 $('#follow').onclick = () => { const t = current(); if (t) toggleFollow(artistName(t), t.art); };
 $('#find').onsubmit = (e) => {
   e.preventDefault();
+  clearTimeout(sugTimer); sugRun++; hideSuggest();
   state.query = $('#find input').value;
   go('search');
   search();
@@ -845,8 +955,10 @@ window.pikafy.onControl((action) => {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt']) if (data[k] !== undefined) state[k] = data[k];
   setVolume(state.volume);
+  const gone = purgeAudius();
+  if (gone) { window.pikafy.save(state); setTimeout(() => toast(`Audius ya no está en la app: se quitaron ${gone} canciones guardadas de ahí.`), 1500); }
   if (state.last?.queue?.length) {
     // Se recuerda lo último que sonaba: aparece en la barra y suena al pulsar play.
     state.queue = state.last.queue;

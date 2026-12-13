@@ -6,7 +6,7 @@
     <div id="topLeft"><div id="brand"><b></b><span>Pikafy</span></div><button id="back" class="navbtn" data-icon="back" title="Atrás" disabled></button><button id="fwd" class="navbtn" data-icon="fwd" title="Adelante" disabled></button></div>
     <div id="searchWrap">
       <button id="homeBtn" data-icon="home" title="Inicio"></button>
-      <form id="find"><span class="lead" data-icon="search"></span><input placeholder="¿Qué quieres reproducir?" type="search"></form>
+      <form id="find"><span class="lead" data-icon="search"></span><input placeholder="¿Qué quieres reproducir?" type="search" autocomplete="off"><div id="suggest" hidden></div></form>
     </div>
     <div id="topRight"><button id="updateBtn" data-icon="download" hidden></button><button id="friendsBtn" class="topicon" data-icon="friends" title="Actividad de amigos"></button><button id="avatar" title="Perfil"></button></div>
   </div>
@@ -28,12 +28,6 @@
     <section id="lyricsPanel" hidden>
       <div id="lyrics"></div>
       <div id="source"></div>
-      <div id="lyricsBar">
-        <button id="editLyrics" title="Buscar otra letra o pegarla">Cambiar letra</button>
-        <button id="captions" title="Subtítulos de YouTube">Subtítulos</button>
-        <button id="animate" title="Activar o desactivar la animación">Animación</button>
-        <span id="sync" hidden><button id="earlier" title="Adelantar la letra">−</button><span id="offset">0.0 s</span><button id="later" title="Retrasar la letra">+</button></span>
-      </div>
     </section>
   </aside>
   <footer id="player">
