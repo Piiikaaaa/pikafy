@@ -244,7 +244,7 @@ async function loadHome() {
   }));
 }
 const note = (text) => el('p', { textContent: text });
-const owner = () => state.profile || 'Tú';
+const owner = () => (online() && state.profile ? state.profile : 'Tú');
 const openList = () => (state.view.startsWith('list:') ? state.playlists[Number(state.view.split(':')[1])] : null);
 function searchFor(q) {
   state.query = q;
@@ -270,6 +270,7 @@ const topArtists = () => Object.entries(state.plays[monthKey()] || {}).sort((x, 
 /* Artistas seguidos */
 const isFollowing = (name) => state.following.some((f) => f.name === name);
 function toggleFollow(name, art) {
+  if (!online()) return accountDialog('signin');
   state.following = isFollowing(name) ? state.following.filter((f) => f.name !== name) : [...state.following, { name, art: art || '' }];
   save();
   updateFollow();
@@ -277,7 +278,7 @@ function toggleFollow(name, art) {
 }
 function updateFollow() {
   const t = current();
-  const name = t && t.source !== 'radio' ? artistName(t) : '';
+  const name = online() && t && t.source !== 'radio' ? artistName(t) : '';
   $('#follow').hidden = !name;
   $('#follow').textContent = name && isFollowing(name) ? 'Siguiendo' : 'Seguir';
 }
@@ -324,7 +325,7 @@ function editPlaylist(p) {
   const pub = el('input', { type: 'checkbox', checked: p ? p.public !== false : true });
   const buttons = el('div', { className: 'buttons' });
   const close = modal(p ? 'Editar lista' : 'Crear lista',
-    el('div', { className: 'grid' }, picker(draft, 'cover'), el('div', { className: 'fields' }, name, desc, el('label', { className: 'check' }, pub, 'Lista pública (aparece en tu perfil)'))),
+    el('div', { className: 'grid' }, picker(draft, 'cover'), el('div', { className: 'fields' }, name, desc, el('label', { className: 'check' }, pub, 'Lista pública (la verán tus amigos si conectas tu cuenta)'))),
     buttons);
   if (p) buttons.append(el('button', { className: 'chip danger', textContent: 'Borrar lista', onclick() {
     if (this.textContent !== '¿Seguro?') { this.textContent = '¿Seguro?'; return; }
@@ -342,6 +343,7 @@ function editPlaylist(p) {
   name.focus();
 }
 function editProfile() {
+  if (!online()) return accountDialog('signin');
   const draft = { avatar: state.avatar };
   const name = el('input', { value: state.profile, maxLength: 40, placeholder: 'Tu nombre' });
   const close = modal('Editar perfil',
@@ -424,7 +426,15 @@ function homeView() {
   if (audius.length) nodes.push(el('h3', { textContent: 'Tendencias en Audius' }), trackCards(audius.slice(0, 15)));
   return nodes;
 }
+function gateView() {
+  return [el('div', { className: 'gate' },
+    el('div', { className: 'cover gateicon' }, icon('user')),
+    el('h2', { textContent: 'Inicia sesión para usar tu perfil' }),
+    el('p', { textContent: 'Con una cuenta tendrás perfil con foto y nombre, seguidores, listas públicas y tus artistas del mes. Escuchar música y tus listas funciona sin cuenta.' }),
+    el('div', { className: 'buttons' }, el('button', { className: 'primary', textContent: 'Iniciar sesión', onclick: () => accountDialog('signin') }), el('button', { className: 'chip', textContent: 'Crear cuenta', onclick: () => accountDialog('signup') })))];
+}
 function profileView() {
+  if (!online()) return gateView();
   const pubs = state.playlists.map((p, i) => [p, i]).filter(([p]) => p.public !== false);
   const top = topArtists();
   const on = online();
@@ -438,7 +448,7 @@ function profileView() {
         el('button', { className: 'linklike', textContent: on ? `Sigue a ${social.following.length} usuarios` : `Sigue a ${state.following.length} artistas`, onclick: to('#friends') })],
     }),
     on ? el('p', {}, `Cuenta en línea: ${state.cloud.email} `, el('button', { className: 'chip', textContent: 'Cerrar sesión', onclick: () => signOut() }))
-      : el('div', { className: 'accountbox' }, el('p', { textContent: 'Conecta tu cuenta para que tus amigos puedan encontrarte, seguirte y ver tus listas públicas.' }), el('button', { className: 'primary', textContent: 'Conectar con amigos', onclick: accountDialog })),
+      : el('div', { className: 'accountbox' }, el('p', { textContent: 'Conecta tu cuenta para que tus amigos puedan encontrarte, seguirte y ver tus listas públicas.' }), el('button', { className: 'primary', textContent: 'Conectar con amigos', onclick: () => accountDialog('signin') })),
     el('h3', { textContent: 'Artistas más escuchados este mes' }),
     el('div', { className: 'hint', textContent: 'Solo visibles para ti' }),
     top.length ? el('div', { className: 'cards' }, ...top.map(([n, a]) => artistCard(n, a.art, `${a.n} reproducciones`))) : note('Escucha música y aquí aparecerán tus artistas del mes.'),
@@ -520,7 +530,8 @@ function renderContent() {
   c.scrollTop = scroll;
 }
 function renderTop() {
-  $('#avatar').replaceChildren(state.avatar ? el('img', { src: state.avatar, alt: '' }) : el('b'));
+  $('#avatar').replaceChildren(!online() ? icon('user') : state.avatar ? el('img', { src: state.avatar, alt: '' }) : el('b'));
+  $('#avatar').title = online() ? 'Perfil' : 'Iniciar sesión';
 }
 function render() {
   renderLibrary();
@@ -540,9 +551,15 @@ updatePlayButton();
 $('#homeBtn').onclick = () => go('home');
 $('#queueBtn').onclick = () => go('queue');
 $('#create').onclick = () => editPlaylist(null);
-$('#avatar').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
+$('#avatar').onclick = (e) => {
+  e.stopPropagation();
+  $('#menuProfile').textContent = online() ? 'Perfil' : 'Iniciar sesión o crear cuenta';
+  $('#menuSign').hidden = !online();
+  $('#menu').hidden = !$('#menu').hidden;
+};
 document.addEventListener('click', () => ($('#menu').hidden = true));
-$('#menuProfile').onclick = () => go('profile');
+$('#menuProfile').onclick = () => (online() ? go('profile') : accountDialog('signin'));
+$('#menuSign').onclick = () => signOut();
 $('#menuSettings').onclick = () => go('settings');
 $('#follow').onclick = () => { const t = current(); if (t) toggleFollow(artistName(t), t.art); };
 $('#find').onsubmit = (e) => {
@@ -586,7 +603,7 @@ window.pikafy.onControl((action) => {
   if (action === 'hidden' && current()?.source === 'youtube') yt?.pauseVideo?.();
 });
 
-(async () => {
+window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
   for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud']) if (data[k] !== undefined) state[k] = data[k];
   $('#volume').value = state.volume;
@@ -603,4 +620,4 @@ window.pikafy.onControl((action) => {
   setInterval(autoUpdate, 60 * 60 * 1000);
   loadHome();
   cloudStart();
-})();
+});

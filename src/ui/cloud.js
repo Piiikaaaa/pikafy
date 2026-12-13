@@ -52,6 +52,8 @@ function setSession(d) {
 }
 function signOut(silent) {
   state.cloud = null;
+  // Nombre y foto pertenecen a la cuenta: se recuperan al volver a entrar.
+  state.profile = ''; state.avatar = '';
   social.followers = []; social.following = []; social.loaded = false;
   lastSig = '';
   window.pikafy.save(state);
@@ -185,8 +187,8 @@ function userView() {
 }
 
 /* Ventana de cuenta */
-function accountDialog() {
-  let mode = 'signin';
+function accountDialog(startMode) {
+  let mode = startMode === 'signup' ? 'signup' : 'signin';
   const email = el('input', { type: 'email', placeholder: 'Correo', autocomplete: 'email' });
   const pass = el('input', { type: 'password', placeholder: 'Contraseña (mínimo 6 caracteres)' });
   const name = el('input', { placeholder: 'Tu nombre (único; lo verán tus amigos)', maxLength: 40, value: state.profile || '' });
