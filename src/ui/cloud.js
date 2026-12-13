@@ -62,13 +62,16 @@ function signOut(silent) {
   accountDialog('signin');
 }
 function wipeLibrary() {
-  Object.assign(state, { favorites: [], playlists: [], following: [], plays: {}, recent: [], myLyrics: {}, offsets: {}, sync: null, queue: [], index: -1 });
+  Object.assign(state, { favorites: [], playlists: [], following: [], plays: {}, recent: [], myLyrics: {}, offsets: {}, sync: null, last: null, queue: [], index: -1 });
+  idle = false;
+  showNow(); updateSide();
   lastSig = ''; libSigSent = '';
 }
 // Las listas pertenecen a la cuenta: antes de salir se guardan en la nube y se borran de este equipo.
 async function logout() {
   try { await syncLibraryOnce(); }
   catch (e) { if (!confirm(`No se pudieron guardar tus últimos cambios en la nube (${e.message}).\n¿Cerrar sesión igualmente? Se perderán en este equipo.`)) return; }
+  await stopSharing();
   audio.pause();
   if (typeof yt !== 'undefined') yt?.pauseVideo?.();
   wipeLibrary();
@@ -106,7 +109,7 @@ setInterval(() => queueSync(true), 3 * 60 * 1000); // recoge los cambios hechos 
 const isLocalTrack = (t) => t.source === 'local'; // los archivos de tu carpeta no existen en otros equipos
 const libDoc = () => ({
   favorites: state.favorites.filter((t) => !isLocalTrack(t)),
-  playlists: state.playlists.map((p) => ({ ...p, tracks: p.tracks.filter((t) => !isLocalTrack(t)) })),
+  playlists: state.playlists.map(({ touched, ...p }) => ({ ...p, tracks: p.tracks.filter((t) => !isLocalTrack(t)) })),
   following: state.following, plays: state.plays,
 });
 const libSig = () => JSON.stringify(libDoc());
@@ -271,6 +274,60 @@ function userView() {
     el('h3', { textContent: 'Listas públicas' }),
     r.lists.length ? el('div', { className: 'cards' }, ...r.lists.map((l, i) => card(l.name, l.descr || `${l.tracks.length} canciones`, l.cover || l.tracks.find((t) => t.art)?.art, () => go(`rlist:${i}`)))) : note('Todavía no ha publicado listas.'),
   ];
+}
+
+/* Actividad de amigos: lo que escuchan quienes sigues y quienes te siguen */
+let listenTimer;
+const cleanText = (s, n = 200) => (typeof s === 'string' ? s.slice(0, n) : '');
+// Lo que llega de otra persona se valida antes de poder reproducirse.
+function safeTrack(x) {
+  if (!x || !['youtube', 'audius', 'radio'].includes(x.source) || typeof x.id !== 'string' || !x.id) return null;
+  const t = { source: x.source, id: cleanText(x.id, 80), title: cleanText(x.title), artist: cleanText(x.artist), art: /^https:\/\//.test(x.art || '') ? x.art : '' };
+  if (x.source === 'radio') { if (!/^https?:\/\//.test(x.url || '')) return null; t.url = x.url; }
+  return t;
+}
+function publishListening(t) {
+  clearTimeout(listenTimer);
+  if (!online() || state.share === false || !t || t.source === 'local') return;
+  listenTimer = setTimeout(async () => {
+    const track = { source: t.source, id: t.id, title: t.title, artist: t.artist, art: t.art || null, url: t.url || null };
+    try { await cloudFetch('/rest/v1/listening?on_conflict=owner', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { owner: state.cloud.uid, track, updated_at: new Date().toISOString() } }); } catch { /* se reintenta con la siguiente canción */ }
+  }, 1500);
+}
+async function stopSharing() {
+  clearTimeout(listenTimer);
+  try { await cloudFetch(`/rest/v1/listening?owner=eq.${state.cloud.uid}`, { method: 'DELETE' }); } catch {}
+}
+const ago = (iso) => {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`;
+};
+async function toggleFriends() {
+  const panel = $('#friendsPanel');
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const head = el('div', { className: 'fhead', textContent: 'Actividad de amigos' });
+  const share = el('label', { className: 'check fshare' }, el('input', { type: 'checkbox', checked: state.share !== false, onchange: (e) => {
+    state.share = e.target.checked;
+    save();
+    if (state.share) publishListening(current()); else stopSharing();
+  } }), 'Compartir lo que escucho con mis amigos');
+  const show = (...nodes) => panel.replaceChildren(head, ...nodes, share);
+  if (!online()) return show(el('p', { textContent: 'Inicia sesión para ver a tus amigos.' }));
+  show(el('p', { textContent: 'Cargando…' }));
+  try {
+    if (!social.loaded) await loadSocial();
+    const people = new Map([...social.following, ...social.followers].map((p) => [p.id, p]));
+    if (!people.size) return show(el('p', { textContent: 'Sigue a tus amigos (búscalos por su nombre) o espera a que te sigan para ver lo que escuchan.' }));
+    const list = await cloudFetch(`/rest/v1/listening?select=owner,track,updated_at&owner=in.(${[...people.keys()].filter((id) => UUID.test(id)).join(',')})&order=updated_at.desc`);
+    const items = list.map((r) => ({ p: people.get(r.owner), t: safeTrack(r.track), at: r.updated_at })).filter((x) => x.p && x.t);
+    if (!items.length) return show(el('p', { textContent: 'Todavía no hay actividad. Aquí verás lo último que escuchan tus amigos.' }));
+    show(...items.map(({ p, t, at }) => el('div', { className: 'frow' },
+      el('button', { className: 'fava', title: 'Ver perfil', onclick: () => { panel.hidden = true; go(`user:${p.id}`); } }, cover(p.avatar, 'user')),
+      el('button', { className: 'ftext', title: 'Reproducir', onclick: () => { panel.hidden = true; playFrom([t], 0); } },
+        el('span', { className: 'fwho' }, el('strong', { textContent: p.name }), el('small', { textContent: ago(at) })),
+        el('span', { className: 'ftrack', textContent: `${t.title} • ${t.artist}` })))));
+  } catch (e) { show(el('p', { textContent: `No se pudo cargar: ${e.message}` })); }
 }
 
 /* Ventana de cuenta */

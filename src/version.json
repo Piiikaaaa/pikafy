@@ -1,9 +1,1 @@
-{
-  "version": "1.11.0",
-  "notes": [
-    "Nuevo sistema de actualizaciones: Pikafy te avisa con una ventana cuando hay una versión nueva.",
-    "Puedes instalarla al momento (la app se reinicia sola) o elegir 'Actualizar más tarde'.",
-    "Si la dejas para luego, aparece un botón morado 'Actualizar' arriba, junto a tu foto, para instalarla cuando quieras.",
-    "Después de actualizar verás una ventana con las novedades de la versión."
-  ]
-}
+{ "version": "1.12.0", "notes": ["Barra de reproducción nueva, como la de Spotify: portada, título, artista y un botón + que pasa a ✓ cuando la canción ya está en una lista.", "El botón + abre un menú para añadir o quitar la canción de tus listas (también aparece al pasar el ratón por cada canción).", "Pikafy recuerda la última canción: al abrir la app sigue en la barra y suena al pulsar play.", "Icono de micrófono para las letras, botón de silencio y de pantalla completa.", "Actividad de amigos (icono de las tres personitas): mira qué escuchan quienes sigues y quienes te siguen. Puedes dejar de compartir cuando quieras.", "Flechas para ir atrás y adelante, biblioteca con buscador y orden, inicio con filtros y Mostrar todos, y listas con tabla de canciones y color de cabecera.", "Animaciones en páginas, ventanas, menús y botones."] }

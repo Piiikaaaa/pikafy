@@ -3,16 +3,17 @@
 <head><meta charset="utf-8"><title>Pikafy</title><link rel="stylesheet" href="style.css"></head>
 <body>
   <div id="top">
-    <div id="brand"><b></b><span>Pikafy</span></div>
+    <div id="topLeft"><div id="brand"><b></b><span>Pikafy</span></div><button id="back" class="navbtn" data-icon="back" title="Atrás" disabled></button><button id="fwd" class="navbtn" data-icon="fwd" title="Adelante" disabled></button></div>
     <div id="searchWrap">
       <button id="homeBtn" data-icon="home" title="Inicio"></button>
       <form id="find"><span class="lead" data-icon="search"></span><input placeholder="¿Qué quieres reproducir?" type="search"></form>
     </div>
-    <div id="topRight"><button id="updateBtn" data-icon="download" hidden></button><button id="avatar" title="Perfil"></button></div>
+    <div id="topRight"><button id="updateBtn" data-icon="download" hidden></button><button id="friendsBtn" class="topicon" data-icon="friends" title="Actividad de amigos"></button><button id="avatar" title="Perfil"></button></div>
   </div>
   <nav id="library">
     <div class="libhead"><span>Tu biblioteca</span><button id="create" class="pill" data-icon="plus">Crear</button></div>
-    <div class="libchips"><span class="chip on">Listas</span></div>
+    <div class="libchips"><button class="chip on" data-lib="lists">Listas</button><button class="chip" data-lib="artists">Artistas</button></div>
+    <div class="libtools"><button id="libSearchBtn" class="toolbtn" data-icon="search" title="Buscar en tu biblioteca"></button><input id="libSearch" placeholder="Buscar en Tu biblioteca" hidden><button id="libSort" class="sortbtn"><span>Recientes</span></button></div>
     <div id="libList"></div>
   </nav>
   <main>
@@ -23,6 +24,7 @@
     <div id="video" hidden>
       <div id="yt"></div>
     </div>
+    <div id="np" hidden><div class="npinfo"><strong id="npTitle"></strong><span id="npArtist"></span></div><button id="npAdd" class="addbtn"></button></div>
     <section id="lyricsPanel" hidden>
       <div id="lyrics"></div>
       <div id="source"></div>
@@ -38,9 +40,10 @@
     <div id="now">
       <div id="art"></div>
       <div id="info">
-        <strong id="title">Nada sonando</strong>
+        <strong id="title"></strong>
         <div><span id="artist"></span><button id="follow" class="chip" hidden>Seguir</button></div>
       </div>
+      <button id="addBtn" class="addbtn" hidden></button>
     </div>
     <div id="center">
       <div class="controls">
@@ -55,7 +58,8 @@
     <div class="controls right">
       <button id="lyricsButton" data-icon="lyrics" title="Letras"></button>
       <button id="queueBtn" data-icon="queue" title="Cola"></button>
-      <label data-icon="volume"><input id="volume" type="range" min="0" max="100" value="80"></label>
+      <button id="muteBtn" data-icon="volume" title="Silenciar"></button><input id="volume" type="range" min="0" max="100" value="80">
+      <button id="fullBtn" data-icon="full" title="Pantalla completa"></button>
     </div>
   </footer>
   <div id="menu" hidden>
@@ -63,6 +67,8 @@
     <button id="menuSettings">Ajustes</button>
     <button id="menuSign">Cerrar sesión</button>
   </div>
+  <div id="addMenu" hidden></div>
+  <div id="friendsPanel" hidden></div>
   <div id="modal" hidden></div>
   <div id="toast" hidden></div>
   <script src="app.js"></script>
