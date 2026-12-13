@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = new Audio();
 const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música', people: 'Personas' };
-const state = { view: 'home', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+const state = { view: 'home', sync: null, recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0;
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -325,7 +325,7 @@ function editPlaylist(p) {
   const pub = el('input', { type: 'checkbox', checked: p ? p.public !== false : true });
   const buttons = el('div', { className: 'buttons' });
   const close = modal(p ? 'Editar lista' : 'Crear lista',
-    el('div', { className: 'grid' }, picker(draft, 'cover'), el('div', { className: 'fields' }, name, desc, el('label', { className: 'check' }, pub, 'Lista pública (la verán tus amigos si conectas tu cuenta)'))),
+    el('div', { className: 'grid' }, picker(draft, 'cover'), el('div', { className: 'fields' }, name, desc, el('label', { className: 'check' }, pub, 'Lista pública (la verán tus amigos)'))),
     buttons);
   if (p) buttons.append(el('button', { className: 'chip danger', textContent: 'Borrar lista', onclick() {
     if (this.textContent !== '¿Seguro?') { this.textContent = '¿Seguro?'; return; }
@@ -447,7 +447,7 @@ function profileView() {
         on ? el('button', { className: 'linklike', textContent: `${social.followers.length} seguidores`, onclick: to('#fans') }) : el('span', { title: 'Conecta tu cuenta para tener seguidores', textContent: '0 seguidores' }), ' • ',
         el('button', { className: 'linklike', textContent: on ? `Sigue a ${social.following.length} usuarios` : `Sigue a ${state.following.length} artistas`, onclick: to('#friends') })],
     }),
-    on ? el('p', {}, `Cuenta en línea: ${state.cloud.email} `, el('button', { className: 'chip', textContent: 'Cerrar sesión', onclick: () => signOut() }))
+    on ? el('p', {}, `Cuenta en línea: ${state.cloud.email} `, el('button', { className: 'chip', textContent: 'Cerrar sesión', onclick: () => logout() }))
       : el('div', { className: 'accountbox' }, el('p', { textContent: 'Conecta tu cuenta para que tus amigos puedan encontrarte, seguirte y ver tus listas públicas.' }), el('button', { className: 'primary', textContent: 'Conectar con amigos', onclick: () => accountDialog('signin') })),
     el('h3', { textContent: 'Artistas más escuchados este mes' }),
     el('div', { className: 'hint', textContent: 'Solo visibles para ti' }),
@@ -559,7 +559,7 @@ $('#avatar').onclick = (e) => {
 };
 document.addEventListener('click', () => ($('#menu').hidden = true));
 $('#menuProfile').onclick = () => (online() ? go('profile') : accountDialog('signin'));
-$('#menuSign').onclick = () => signOut();
+$('#menuSign').onclick = () => logout();
 $('#menuSettings').onclick = () => go('settings');
 $('#follow').onclick = () => { const t = current(); if (t) toggleFollow(artistName(t), t.art); };
 $('#find').onsubmit = (e) => {
@@ -605,10 +605,11 @@ window.pikafy.onControl((action) => {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync']) if (data[k] !== undefined) state[k] = data[k];
   $('#volume').value = state.volume;
   audio.volume = state.volume / 100;
   render();
+  if (!online()) accountDialog('signin');
   state.library = await window.pikafy.library();
   render();
   setAnimation(state.animate);

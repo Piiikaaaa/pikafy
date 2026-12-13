@@ -59,6 +59,20 @@ function signOut(silent) {
   window.pikafy.save(state);
   if (!silent) toast('Sesión cerrada');
   render();
+  accountDialog('signin');
+}
+function wipeLibrary() {
+  Object.assign(state, { favorites: [], playlists: [], following: [], plays: {}, recent: [], myLyrics: {}, offsets: {}, sync: null, queue: [], index: -1 });
+  lastSig = ''; libSigSent = '';
+}
+// Las listas pertenecen a la cuenta: antes de salir se guardan en la nube y se borran de este equipo.
+async function logout() {
+  try { await syncLibraryOnce(); }
+  catch (e) { if (!confirm(`No se pudieron guardar tus últimos cambios en la nube (${e.message}).\n¿Cerrar sesión igualmente? Se perderán en este equipo.`)) return; }
+  audio.pause();
+  if (typeof yt !== 'undefined') yt?.pauseVideo?.();
+  wipeLibrary();
+  signOut();
 }
 
 /* Perfil */
@@ -78,10 +92,82 @@ async function authenticate(mode, email, password, name) {
   if (!data.access_token) throw new Error('Revisa tu correo para confirmar la cuenta y luego pulsa "Ya tengo cuenta".');
   setSession(data);
   state.cloud.email = email;
+  if (state.sync && state.sync.uid !== state.cloud.uid) wipeLibrary(); // los datos locales eran de otra cuenta
   social.loaded = false;
   if (mode === 'signup') { state.profile = name; await pushProfile(); } else await pullProfile();
   window.pikafy.save(state);
+  await syncLibrary();
   queueSync(true);
+}
+
+setInterval(() => queueSync(true), 3 * 60 * 1000); // recoge los cambios hechos en otros equipos
+
+/* Biblioteca en la nube: favoritos, listas, artistas seguidos y escuchas ligados a la cuenta */
+const isLocalTrack = (t) => t.source === 'local'; // los archivos de tu carpeta no existen en otros equipos
+const libDoc = () => ({
+  favorites: state.favorites.filter((t) => !isLocalTrack(t)),
+  playlists: state.playlists.map((p) => ({ ...p, tracks: p.tracks.filter((t) => !isLocalTrack(t)) })),
+  following: state.following, plays: state.plays,
+});
+const libSig = () => JSON.stringify(libDoc());
+const libEmpty = () => !state.favorites.length && !state.playlists.length && !state.following.length && !Object.keys(state.plays).length;
+const sameTime = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b);
+let libSigSent = '', libBusy = false, libAgain = false, libWarned = false;
+
+function adoptLib(doc, merge) {
+  const mine = new Map(state.playlists.map((p) => [p.id, p]));
+  const locals = (list) => (list || []).filter(isLocalTrack);
+  if (!merge) {
+    state.playlists = (doc.playlists || []).map((p) => ({ ...p, tracks: [...p.tracks, ...locals(mine.get(p.id)?.tracks)] }));
+    state.favorites = [...(doc.favorites || []), ...locals(state.favorites)];
+    state.following = doc.following || [];
+    state.plays = doc.plays || {};
+    return;
+  }
+  // Cambios en dos equipos a la vez: se juntan (la versión de este equipo manda si coincide).
+  const ids = new Set(state.playlists.map((p) => p.id));
+  state.playlists = [...state.playlists, ...(doc.playlists || []).filter((p) => !ids.has(p.id))];
+  const have = new Set(state.favorites.map(key));
+  state.favorites = [...state.favorites, ...(doc.favorites || []).filter((t) => !have.has(key(t)))];
+  const names = new Set(state.following.map((f) => f.name));
+  state.following = [...state.following, ...(doc.following || []).filter((f) => !names.has(f.name))];
+  for (const [m, artists] of Object.entries(doc.plays || {})) {
+    const mm = (state.plays[m] ||= {});
+    for (const [a, v] of Object.entries(artists)) if (!mm[a] || mm[a].n < v.n) mm[a] = v;
+  }
+}
+async function syncLibraryOnce() {
+  if (!online()) return;
+  for (const p of state.playlists) if (!p.id) p.id = crypto.randomUUID();
+  const uid = state.cloud.uid;
+  const prev = state.sync && state.sync.uid === uid ? state.sync : { uid, at: null, sig: null };
+  const [row] = await cloudFetch(`/rest/v1/user_data?select=data,updated_at&owner=eq.${uid}`);
+  const dirty = libSig() !== prev.sig;
+  let push = !row || dirty, changed = false;
+  if (row && !sameTime(row.updated_at, prev.at)) {
+    // Otro equipo guardó cambios desde la última vez.
+    const merge = prev.at ? dirty : !libEmpty();
+    adoptLib(row.data || {}, merge);
+    changed = true;
+    push = merge;
+  }
+  if (push) {
+    const at = new Date().toISOString();
+    await cloudFetch('/rest/v1/user_data?on_conflict=owner', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { owner: uid, data: libDoc(), updated_at: at } });
+    state.sync = { uid, at, sig: libSig() };
+  } else state.sync = { uid, at: row.updated_at, sig: libSig() };
+  window.pikafy.save(state);
+  if (changed) { render(); updateFollow(); }
+}
+async function syncLibrary() {
+  if (libBusy) { libAgain = true; return; }
+  libBusy = true;
+  try { await syncLibraryOnce(); }
+  catch (e) {
+    if (!libWarned && !/conexión/.test(e.message)) { libWarned = true; toast(`No se pudieron guardar tus listas en la nube: ${e.message}`); }
+  }
+  libBusy = false;
+  if (libAgain) { libAgain = false; queueSync(); }
 }
 
 /* Listas públicas */
@@ -93,6 +179,7 @@ function queueSync(now) {
 }
 async function syncLists() {
   if (!online()) return;
+  await syncLibrary();
   let added = false;
   for (const p of state.playlists) if (!p.id) { p.id = crypto.randomUUID(); added = true; }
   const pubs = state.playlists.filter((p) => p.public !== false);
@@ -202,8 +289,12 @@ function accountDialog(startMode) {
     main.textContent = { signin: 'Entrar', signup: 'Crear cuenta', name: 'Guardar nombre' }[mode];
     switcher.textContent = mode === 'signup' ? 'Ya tengo cuenta' : 'Crear una cuenta nueva';
   };
-  const close = modal('Conectar con amigos', el('p', { textContent: 'Con tu cuenta tus amigos pueden encontrarte, seguirte y ver tus listas públicas. Favoritos, historial y listas privadas se quedan en tu PC.' }),
-    el('div', { className: 'fields' }, email, pass, name), msg, el('div', { className: 'buttons' }, switcher, el('button', { className: 'chip', textContent: 'Cancelar', onclick: () => close() }), main));
+  const close = modal('Bienvenido a Pikafy',
+    el('p', { textContent: 'Para usar Pikafy necesitas una cuenta. Tus listas, favoritos y artistas se guardan en ella y los tendrás en cualquier equipo donde inicies sesión.' }),
+    el('div', { className: 'fields' }, email, pass, name), msg, el('div', { className: 'buttons' }, switcher, main));
+  $('#modal').onmousedown = null;
+  $('#modal').classList.add('locked');
+  const done = () => { $('#modal').classList.remove('locked'); close(); };
   switcher.onclick = () => { mode = mode === 'signup' ? 'signin' : 'signup'; msg.textContent = ''; paint(); };
   main.onclick = async () => {
     msg.textContent = '';
@@ -216,7 +307,7 @@ function accountDialog(startMode) {
         await authenticate(mode, email.value.trim(), pass.value, name.value.trim());
       }
       window.pikafy.save(state);
-      close(); toast('Conectado'); render(); loadSocial();
+      done(); toast('Conectado'); render(); loadSocial();
     } catch (e) {
       msg.textContent = e.message;
       if (e.needName) { mode = 'name'; msg.textContent = 'Ese nombre ya está en uso. Elige otro.'; paint(); }

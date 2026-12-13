@@ -190,3 +190,7 @@ button.line:hover { color: #ffffffbb; }
 
 #side { grid-area: side; background: var(--panel); border-radius: 8px; border-left: 0; }
 #toast { bottom: 104px; background: #fff; color: #000; font-weight: 600; z-index: 20; }
+
+#modal.locked { background: #000; z-index: 20; }
+.welcome { text-align: center; max-width: 420px; }
+.welcome .logo { width: 72px; height: 72px; margin: 0 auto 8px; background: var(--logo) center/contain no-repeat; }
