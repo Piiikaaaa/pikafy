@@ -36,7 +36,13 @@ h3 { padding: 24px 0 8px; font-size: 22px; }
 #find input:hover { background: #2a2a2a; }
 #find input:focus { border-color: #fff; }
 #find .lead { position: absolute; left: 14px; top: 14px; color: #b3b3b3; }
-#avatar { justify-self: end; margin-right: 150px; width: 44px; height: 44px; padding: 4px; border-radius: 50%; background: #1f1f1f; display: grid; place-items: center; }
+#topRight { justify-self: end; margin-right: 150px; display: flex; align-items: center; gap: 12px; }
+#updateBtn { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px; border-radius: 18px; background: #b266ff; color: #000; font-weight: 700; font-size: 13px; animation: updglow 2.4s ease-in-out infinite; }
+#updateBtn[hidden] { display: none; }
+#updateBtn:hover { background: #c58cff; }
+#updateBtn .icon { width: 18px; height: 18px; }
+@keyframes updglow { 0%, 100% { box-shadow: 0 0 0 0 #b266ff66; } 50% { box-shadow: 0 0 0 7px #b266ff00; } }
+#avatar { width: 44px; height: 44px; padding: 4px; border-radius: 50%; background: #1f1f1f; display: grid; place-items: center; }
 #avatar:hover { transform: scale(1.06); }
 #avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 #avatar b { width: 28px; height: 28px; }
@@ -194,3 +200,7 @@ button.line:hover { color: #ffffffbb; }
 #modal.locked { background: #000; z-index: 20; }
 .welcome { text-align: center; max-width: 420px; }
 .welcome .logo { width: 72px; height: 72px; margin: 0 auto 8px; background: var(--logo) center/contain no-repeat; }
+
+.notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.notes li { line-height: 1.4; }
+.dialog .ver { color: #b3b3b3; font-size: 13px; }

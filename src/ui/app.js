@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = new Audio();
 const NAMES = { youtube: 'YouTube', audius: 'Audius', radio: 'Radio', local: 'Mi música', people: 'Personas' };
-const state = { view: 'home', sync: null, recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+const state = { view: 'home', sync: null, seen: '', update: null, offered: '', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0;
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -211,6 +211,7 @@ const ICONS = {
   playlist: '<path d="M4 6h11M4 11h8M4 16h6M18 17V8l3 1"/><circle cx="15.5" cy="17" r="2.5"/>',
   star: '<path d="M4 4h16v16H4z"/><path d="m12 7 1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
   shuffle: '<path d="M3 7h4l9 10h5M3 17h4l9-10h5M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   repeat: '<path d="M4 12V9a2 2 0 0 1 2-2h14M17 4l3 3-3 3M20 12v3a2 2 0 0 1-2 2H4M7 20l-3-3 3-3"/>',
@@ -286,6 +287,53 @@ const followButton = (name, art) => el('button', { className: 'chip follow', tex
 const artistCard = (name, art, sub) => el('div', { className: 'card artist' },
   el('button', { className: 'plain', onclick: () => searchFor(name) }, cover(art, 'user'), el('strong', { textContent: name }), el('span', { textContent: sub })),
   followButton(name, art));
+
+/* Actualizaciones: aviso, botón rápido y novedades */
+const notesList = (notes) => el('ul', { className: 'notes' }, ...notes.map((n) => el('li', { textContent: n })));
+function setUpdate(u) {
+  if (state.update?.version === u.version) return;
+  state.update = u;
+  paintUpdateBtn();
+  // Una vez por versión y por sesión, en cuanto no haya otra ventana abierta.
+  if (state.offered !== u.version && $('#modal').hidden) { state.offered = u.version; showUpdate(); }
+}
+function paintUpdateBtn() {
+  const b = $('#updateBtn');
+  b.hidden = !state.update;
+  if (!state.update) return;
+  b.title = `Pikafy ${state.update.version} disponible`;
+  b.replaceChildren(icon('download'), el('span', { textContent: 'Actualizar' }));
+}
+function showUpdate() {
+  const u = state.update;
+  if (!u) return;
+  const later = el('button', { className: 'chip', textContent: 'Actualizar más tarde' });
+  const now = el('button', { className: 'primary', textContent: 'Instalar actualización' });
+  const close = modal('Hay una versión nueva de Pikafy',
+    el('p', { className: 'ver', textContent: `Versión ${u.version} disponible (tienes la ${state.version}).` }),
+    u.notes.length ? notesList(u.notes) : el('p', { textContent: 'Incluye mejoras y correcciones.' }),
+    el('p', { className: 'ver', textContent: 'Al instalarla, Pikafy se reiniciará solo.' }),
+    el('div', { className: 'buttons' }, later, now));
+  later.onclick = close;
+  now.onclick = async () => {
+    now.disabled = later.disabled = true;
+    now.textContent = 'Instalando…';
+    const err = await window.pikafy.installUpdate();
+    if (err) { toast(err); now.disabled = later.disabled = false; now.textContent = 'Instalar actualización'; }
+  };
+}
+$('#updateBtn').onclick = showUpdate;
+// Tras actualizar, enseña qué ha cambiado (una sola vez por versión).
+async function whatsNew() {
+  const info = await window.pikafy.versionInfo();
+  if (state.seen === info.version || !$('#modal').hidden) return;
+  state.seen = info.version;
+  window.pikafy.save(state);
+  if (!info.notes.length) return;
+  const ok = el('button', { className: 'primary', textContent: 'Entendido' });
+  const close = modal(`Novedades de Pikafy ${info.version}`, el('p', { className: 'ver', textContent: 'Esto es lo que ha cambiado:' }), notesList(info.notes), el('div', { className: 'buttons' }, ok));
+  ok.onclick = close;
+}
 
 /* Imágenes y ventanas */
 function pickImage(done) {
@@ -467,15 +515,15 @@ function profileView() {
 function settingsView() {
   const lookUp = el('button', { className: 'primary', textContent: 'Buscar actualizaciones', onclick: async () => {
     lookUp.disabled = true;
-    const msg = await window.pikafy.checkUpdate(true);
+    const r = await window.pikafy.checkUpdate(true);
     lookUp.disabled = false;
-    if (msg) toast(msg);
+    if (r.available) { setUpdate(r.available); showUpdate(); } else if (r.message) toast(r.message);
   } });
   const input = el('input', { type: 'password', value: state.ytKey, placeholder: 'Clave de API de YouTube', size: 48 });
   return [
     el('h2', { className: 'ptitle', textContent: 'Ajustes' }),
     el('h3', { textContent: 'Actualizaciones' }),
-    el('p', { textContent: `Versión instalada: ${state.version}. Las nuevas se instalan solas y se aplican al volver a abrir la app.` }),
+    el('p', { textContent: `Versión instalada: ${state.version}. Cuando hay una nueva, Pikafy te avisa y la instalas con un clic.` }),
     el('p', {}, lookUp),
     el('p', {}, el('button', { className: 'chip', textContent: 'Instalar desde un archivo…', onclick: async () => { const msg = await window.pikafy.update(); if (msg) toast(msg); } })),
     el('h3', { textContent: 'YouTube' }),
@@ -605,7 +653,7 @@ window.pikafy.onControl((action) => {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen']) if (data[k] !== undefined) state[k] = data[k];
   $('#volume').value = state.volume;
   audio.volume = state.volume / 100;
   render();
@@ -615,8 +663,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   setAnimation(state.animate);
   state.version = await window.pikafy.version();
   window.pikafy.ready();
+  if (online()) whatsNew();
   // Busca actualizaciones al abrir y cada hora.
-  const autoUpdate = () => window.pikafy.checkUpdate(false).then((msg) => msg && toast(msg));
+  const autoUpdate = () => window.pikafy.checkUpdate(false).then((r) => { if (r.available) setUpdate(r.available); });
   autoUpdate();
   setInterval(autoUpdate, 60 * 60 * 1000);
   loadHome();

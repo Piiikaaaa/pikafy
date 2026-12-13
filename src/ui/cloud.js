@@ -307,7 +307,7 @@ function accountDialog(startMode) {
         await authenticate(mode, email.value.trim(), pass.value, name.value.trim());
       }
       window.pikafy.save(state);
-      done(); toast('Conectado'); render(); loadSocial();
+      done(); toast('Conectado'); render(); loadSocial(); whatsNew(); if (state.update && state.offered !== state.update.version) { state.offered = state.update.version; showUpdate(); }
     } catch (e) {
       msg.textContent = e.message;
       if (e.needName) { mode = 'name'; msg.textContent = 'Ese nombre ya está en uso. Elige otro.'; paint(); }

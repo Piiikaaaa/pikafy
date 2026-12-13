@@ -7,8 +7,13 @@ const ALLOWED = /^(main\.js|preload\.js|updater\.js|version\.json|ui\/[\w-]+\.(j
 const REQUIRED = ['main.js', 'preload.js', 'updater.js', 'version.json', 'ui/index.html'];
 const REPO = 'Piiikaaaa/pikafy';
 // La versión en marcha se lee al arrancar: instalar otra no la cambia hasta reabrir.
-const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, 'version.json'), 'utf8')).version;
+const INFO = JSON.parse(fs.readFileSync(path.join(__dirname, 'version.json'), 'utf8'));
+const VERSION = INFO.version;
 const current = () => VERSION;
+const notesOf = (n) => (Array.isArray(n) ? n : String(n || '').split('\n')).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+// Versión en marcha y lista de cambios que trae (para el aviso de novedades).
+const info = () => ({ version: VERSION, notes: notesOf(INFO.notes) });
+let pending = null; // actualización encontrada y lista para instalar
 
 function parse(text) {
   const data = JSON.parse(text);
@@ -37,22 +42,34 @@ async function download() {
   try { return parse(await r.text()); } catch { throw new Error('El archivo del repositorio no es una actualización válida.'); }
 }
 
-// Instala sola la versión nueva; se aplica la próxima vez que se abra la app.
-// manual = true cuando se pulsa el botón: entonces también se informa de errores.
+// Busca una versión nueva. No instala nada: devuelve lo que hay para que la pantalla lo ofrezca.
+// manual = true cuando se pulsa el botón de Ajustes: entonces también se informa de errores.
 async function check(manual) {
   let data;
-  try { data = await download(); } catch (e) { return manual ? e.message : ''; }
-  if (!isNewer(data)) return manual ? `Ya tienes la última versión (${current()}).` : '';
-  // Una versión ya instalada automáticamente no se repite: si falló, evita un bucle.
-  const mark = path.join(app.getPath('userData'), 'update-auto');
-  let done = '';
-  try { done = fs.readFileSync(mark, 'utf8'); } catch {}
-  if (!manual && done === data.version) return '';
+  try { data = await download(); } catch (e) { return manual ? { message: e.message } : {}; }
+  if (!isNewer(data)) { pending = null; return manual ? { message: `Ya tienes la última versión (${current()}).` } : {}; }
+  pending = data;
+  return { available: { version: data.version, notes: notesOf(data.notes) } };
+}
+
+// Reinicia Pikafy. En la versión portable se vuelve a abrir el .exe original, no la copia temporal.
+function restart() {
+  if (process.env.PIKAFY_NO_RELAUNCH) return setTimeout(() => app.exit(0), 300);
+  const portable = process.env.PORTABLE_EXECUTABLE_FILE;
+  app.releaseSingleInstanceLock(); // si no, la nueva ventana se cerraría al ver la antigua
+  app.relaunch(portable ? { execPath: portable, args: [] } : {});
+  app.exit(0);
+}
+
+// Instala la versión encontrada y reinicia. Devuelve un texto solo si falla.
+async function installPending() {
   try {
-    write(data);
-    fs.writeFileSync(mark, data.version);
-  } catch { return manual ? 'No se pudo instalar la actualización.' : ''; }
-  return `Actualización ${data.version} lista: cierra y vuelve a abrir Pikafy.`;
+    if (!pending) pending = await download();
+    if (!isNewer(pending)) return 'Ya tienes esta versión.';
+    write(pending);
+  } catch (e) { return e.message || 'No se pudo instalar la actualización.'; }
+  setTimeout(restart, 400);
+  return '';
 }
 
 function write(data) {
@@ -71,14 +88,14 @@ function write(data) {
 
 async function apply(win, data) {
   const ok = await dialog.showMessageBox(win, {
-    type: 'warning', buttons: ['Instalar y cerrar', 'Cancelar'], cancelId: 1,
+    type: 'warning', buttons: ['Instalar y reiniciar', 'Cancelar'], cancelId: 1,
     message: `Instalar Pikafy ${data.version}`,
-    detail: `${data.notes || ''}\n\nInstala solo actualizaciones de un origen en el que confíes: contienen código que se ejecuta en tu PC.\n\nPikafy se cerrará; vuelve a abrirlo.`,
+    detail: `${notesOf(data.notes).join('\n')}\n\nInstala solo actualizaciones de un origen en el que confíes: contienen código que se ejecuta en tu PC.\n\nPikafy se reiniciará.`,
   });
   if (ok.response !== 0) return '';
   write(data);
-  setTimeout(() => app.quit(), 300);
-  return 'Instalada. Vuelve a abrir Pikafy.';
+  setTimeout(restart, 300);
+  return 'Instalada. Reiniciando…';
 }
 
-module.exports = { install, check, current };
+module.exports = { install, check, installPending, current, info };

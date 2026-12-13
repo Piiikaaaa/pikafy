@@ -122,13 +122,15 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
-    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays, cloud: d.cloud, sync: d.sync }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays, cloud: d.cloud, sync: d.sync, seen: d.seen }));
     ipcMain.handle('library', library);
     ipcMain.handle('sidecar', (_e, id) => sidecar(String(id)));
     ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
     ipcMain.handle('version', () => updater.current());
     ipcMain.handle('update', () => updater.install(win));
+    ipcMain.handle('versionInfo', () => updater.info());
     ipcMain.handle('checkUpdate', (_e, manual) => updater.check(!!manual));
+    ipcMain.handle('installUpdate', () => updater.installPending());
     // La pantalla ha cargado bien: la actualización se da por buena.
     ipcMain.handle('ready', () => fs.rmSync(path.join(app.getPath('userData'), 'update-tries'), { force: true }));
     ipcMain.handle('pickFolder', async () => {

@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('pikafy', {
   save: (d) => ipcRenderer.invoke('save', d),
   version: () => ipcRenderer.invoke('version'),
   update: () => ipcRenderer.invoke('update'),
+  versionInfo: () => ipcRenderer.invoke('versionInfo'),
+  installUpdate: () => ipcRenderer.invoke('installUpdate'),
   checkUpdate: (manual) => ipcRenderer.invoke('checkUpdate', manual),
   ready: () => ipcRenderer.invoke('ready'),
   sidecar: (id) => ipcRenderer.invoke('sidecar', id),

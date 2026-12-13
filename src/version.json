@@ -1,1 +1,9 @@
-{ "version": "1.10.0" }
+{
+  "version": "1.11.0",
+  "notes": [
+    "Nuevo sistema de actualizaciones: Pikafy te avisa con una ventana cuando hay una versión nueva.",
+    "Puedes instalarla al momento (la app se reinicia sola) o elegir 'Actualizar más tarde'.",
+    "Si la dejas para luego, aparece un botón morado 'Actualizar' arriba, junto a tu foto, para instalarla cuando quieras.",
+    "Después de actualizar verás una ventana con las novedades de la versión."
+  ]
+}
