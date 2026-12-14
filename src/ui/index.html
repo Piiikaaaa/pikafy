@@ -29,6 +29,10 @@
       <div id="lyrics"></div>
       <div id="source"></div>
     </section>
+    <section id="queuePanel" hidden>
+      <div id="qtabs"><button data-q="queue" class="on">Cola</button><button data-q="recent">Escuchado recientemente</button><button id="qclose" title="Cerrar">✕</button></div>
+      <div id="queueBody"></div>
+    </section>
   </aside>
   <footer id="player">
     <div id="now">
@@ -57,7 +61,7 @@
     </div>
   </footer>
   <div id="fs" hidden>
-    <canvas id="fsBg" width="32" height="18"></canvas>
+    <div id="fsBg"></div>
     <button id="fsExit" title="Salir de pantalla completa (Esc)"></button>
     <div id="fsMain">
       <div id="fsLeft">

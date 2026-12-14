@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('pikafy', {
   neteaseLyric: (id) => ipcRenderer.invoke('neteaseLyric', id),
   geniusSearch: (q) => ipcRenderer.invoke('geniusSearch', q),
   geniusPage: (url) => ipcRenderer.invoke('geniusPage', url),
+  artData: (url) => ipcRenderer.invoke('artData', url),
   library: () => ipcRenderer.invoke('library'),
   pickFolder: () => ipcRenderer.invoke('pickFolder'),
   onControl: (fn) => ipcRenderer.on('control', (_e, action) => fn(action)),

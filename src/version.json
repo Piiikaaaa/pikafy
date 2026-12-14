@@ -1,8 +1,9 @@
 {
-  "version": "1.15.0",
+  "version": "1.16.0",
   "notes": [
-    "Nueva pantalla completa como la de Apple Music: portada grande, título, barra de progreso, volumen, aleatorio, anterior/pausa/siguiente, botón de letra y la letra enorme sincronizada, con el fondo en los colores de la portada. Se abre con el botón de pantalla completa de la barra y se sale con Esc.",
-    "En pantalla completa, las canciones de YouTube muestran el vídeo en el sitio de la portada (YouTube exige que el vídeo se vea siempre mientras suena).",
-    "Nuevo Modo ahorro en Ajustes: sin animaciones ni desenfoques y con la interfaz actualizándose menos, para gastar menos CPU y batería."
+    "Cola nueva en el panel derecho, como en Spotify. Pestaña Cola: lo que suena y lo siguiente. Si estás en una lista, siguen las canciones de esa lista; si pones una canción suelta, se llena con más canciones de ese artista y relacionadas.",
+    "Nueva pestaña Escuchado recientemente en el mismo panel: pulsa una canción para volver a ponerla. El botón de la cola y el de la letra se alternan en el panel.",
+    "Pantalla completa: el fondo ahora usa los colores de la portada en un degradado suave, en vez de la imagen difuminada.",
+    "Pantalla completa: el vídeo de YouTube ya no se queda atrás al quitar o poner la letra, se coloca al instante."
   ]
 }

@@ -97,6 +97,19 @@ async function geniusPage(url) {
   } catch { return null; }
 }
 
+// Portada como "data:" para poder leer sus colores (muchas webs de imágenes no dejan leerlas desde la app).
+async function artData(url) {
+  try {
+    const u = new URL(String(url));
+    if (u.protocol !== 'https:' || u.username || u.password || u.port || /^(localhost|\[|\d+\.\d+\.\d+\.\d+$)/i.test(u.hostname) || !u.hostname.includes('.')) return null;
+    const r = await net.fetch(u.href, { signal: AbortSignal.timeout(6000) });
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!r.ok || !/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length && buf.length <= 2500000 ? `data:${type};base64,${buf.toString('base64')}` : null;
+  } catch { return null; }
+}
+
 // Letras con tiempos de NetEase (servicio no oficial): se usan para dar tiempos exactos al texto de Genius.
 const NETEASE = { Referer: 'https://music.163.com/', Accept: 'application/json' };
 async function neteaseSearch(q) {
@@ -181,6 +194,7 @@ else {
     ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
     ipcMain.handle('neteaseSearch', (_e, q) => neteaseSearch(String(q)));
     ipcMain.handle('neteaseLyric', (_e, id) => neteaseLyric(id));
+    ipcMain.handle('artData', (_e, url) => artData(url));
     ipcMain.handle('geniusSearch', (_e, q) => geniusSearch(String(q)));
     ipcMain.handle('geniusPage', (_e, url) => geniusPage(String(url)));
     ipcMain.handle('version', () => updater.current());

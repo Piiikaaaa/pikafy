@@ -245,11 +245,14 @@ const duration = () => (current()?.source === 'youtube' ? yt?.getDuration?.() ||
 function updateSide() {
   const t = current();
   const video = t?.source === 'youtube';
-  const words = lyr.on && !!t && t.source !== 'radio';
+  const queue = !!state.queueOpen && !!t;
+  const words = lyr.on && !!t && t.source !== 'radio' && !queue;
   $('#video').hidden = !video;
   $('#lyricsPanel').hidden = !words;
-  $('#side').hidden = !video && !words;
-  $('#lyricsButton').classList.toggle('on', lyr.on);
+  $('#queuePanel').hidden = !queue;
+  $('#side').hidden = !video && !words && !queue;
+  $('#lyricsButton').classList.toggle('on', lyr.on && !queue);
+  $('#queueBtn').classList.toggle('on', queue);
 }
 function message(text) {
   $('#source').textContent = '';
@@ -336,6 +339,7 @@ async function tickLyrics() {
 }
 for (const type of ['wheel', 'pointerdown']) $('#lyrics').addEventListener(type, (e) => { if (!e.target.closest('button')) lyr.userScroll = Date.now(); });
 $('#lyricsButton').onclick = () => {
+  if (state.queueOpen) { state.queueOpen = false; lyr.on = true; lyr.active = -2; updateSide(); return; } // la letra y la cola comparten el panel
   lyr.on = !lyr.on;
   // Reintenta las que no se encontraron.
   if (!lyr.on) { lyr.cache.delete(lyr.key); lyr.key = ''; }
