@@ -292,7 +292,9 @@ function sing(now) {
 }
 const setAnimation = () => $('#lyrics').classList.add('animate'); // siempre animadas
 
+let lyricTick = 0;
 async function tickLyrics() {
+  if (state.saver && lyricTick++ % 3) return; // modo ahorro: 3 veces menos comprobaciones
   const t = current();
   if (!t || !lyr.on || t.source === 'radio') return;
   if (lyr.key !== key(t)) {
@@ -330,7 +332,7 @@ async function tickLyrics() {
   // Si estás desplazándote a mano, no se mueve durante unos segundos.
   if (Date.now() - lyr.userScroll < 4000) return;
   const line = box.children[Math.max(i, 0)];
-  box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.3, behavior: 'smooth' });
+  box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.3, behavior: state.saver ? 'auto' : 'smooth' });
 }
 for (const type of ['wheel', 'pointerdown']) $('#lyrics').addEventListener(type, (e) => { if (!e.target.closest('button')) lyr.userScroll = Date.now(); });
 $('#lyricsButton').onclick = () => {

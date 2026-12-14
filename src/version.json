@@ -1,6 +1,8 @@
 {
-  "version": "1.14.1",
+  "version": "1.15.0",
   "notes": [
-    "Logo nuevo de Pikafy: en la barra superior, en el perfil y en el icono de la ventana."
+    "Nueva pantalla completa como la de Apple Music: portada grande, título, barra de progreso, volumen, aleatorio, anterior/pausa/siguiente, botón de letra y la letra enorme sincronizada, con el fondo en los colores de la portada. Se abre con el botón de pantalla completa de la barra y se sale con Esc.",
+    "En pantalla completa, las canciones de YouTube muestran el vídeo en el sitio de la portada (YouTube exige que el vídeo se vea siempre mientras suena).",
+    "Nuevo Modo ahorro en Ajustes: sin animaciones ni desenfoques y con la interfaz actualizándose menos, para gastar menos CPU y batería."
   ]
 }

@@ -56,6 +56,29 @@
       <button id="fullBtn" data-icon="full" title="Pantalla completa"></button>
     </div>
   </footer>
+  <div id="fs" hidden>
+    <canvas id="fsBg" width="32" height="18"></canvas>
+    <button id="fsExit" title="Salir de pantalla completa (Esc)"></button>
+    <div id="fsMain">
+      <div id="fsLeft">
+        <div id="fsArt"></div>
+        <div id="fsInfo"><strong id="fsTitle"></strong><span id="fsArtist"></span></div>
+        <div id="fsBar"><span id="fsCur">0:00</span><input id="fsSeek" type="range" min="0" max="1000" value="0"><span id="fsRem">0:00</span></div>
+        <div id="fsCtl">
+          <div id="fsVol"><button id="fsMute"></button><input id="fsVolume" type="range" min="0" max="100" value="80"></div>
+          <div id="fsMid">
+            <button id="fsShuffle" title="Aleatorio"></button>
+            <button id="fsPrev" title="Anterior"></button>
+            <button id="fsPlay" title="Reproducir o pausar"></button>
+            <button id="fsNext" title="Siguiente"></button>
+            <button id="fsRepeat" title="Repetir"></button>
+          </div>
+          <div id="fsEnd"><button id="fsLyrics" title="Letra"></button></div>
+        </div>
+      </div>
+      <div id="fsRight"></div>
+    </div>
+  </div>
   <div id="menu" hidden>
     <button id="menuProfile">Perfil</button>
     <button id="menuSettings">Ajustes</button>

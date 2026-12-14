@@ -2,6 +2,7 @@ const $ = (s) => document.querySelector(s);
 const audio = new Audio();
 const NAMES = { youtube: 'YouTube', radio: 'Radio', local: 'Mi música', people: 'Personas' };
 const state = { view: 'home', liveYt: true, share: true, last: null, homeTab: 'all', expanded: '', libTab: 'lists', libQuery: '', libSort: 'recent', sync: null, seen: '', update: null, offered: '', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
+let fsOpen = false;
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0, idle = false, searchedKey = '';
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -190,7 +191,7 @@ function toggle() {
   else if (audio.paused) audio.play().catch(() => {});
   else audio.pause();
 }
-const updatePlayButton = () => $('#play').replaceChildren(icon(isPlaying() ? 'pause' : 'play'));
+const updatePlayButton = () => { $('#play').replaceChildren(icon(isPlaying() ? 'pause' : 'play')); fsRefresh(); };
 function showNow() {
   const t = current();
   $('#title').textContent = t?.title || '';
@@ -202,6 +203,7 @@ function showNow() {
   $('#np').hidden = !t;
   refreshAdd();
   updateFollow();
+  fsRefresh(true);
 }
 // El botón + / ✓ de la barra y del panel muestran si la canción ya está en alguna lista.
 function refreshAdd() {
@@ -264,11 +266,13 @@ const setVolume = (v) => {
   audio.volume = v / 100;
   yt?.setVolume?.(v);
   $('#muteBtn').replaceChildren(icon(v === 0 ? 'mute' : 'volume'));
+  fsRefresh();
 };
 
 /* ---------- Biblioteca, listas y perfil ---------- */
 // Iconos propios de trazo, en una cuadrícula de 24x24.
 const ICONS = {
+  compress: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   heart: '<path class="fill" d="M12 20.5S3 15 3 9a4.5 4.5 0 0 1 9-1.5A4.5 4.5 0 0 1 21 9c0 6-9 11.5-9 11.5z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   lyrics: '<path d="m11 7.6-6 8.2a1 1 0 0 0 .1 1.3l.8.8a1 1 0 0 0 1.3.1L15.1 12"/><path d="M16.5 21.2C15.5 20.5 14.4 20 13 20c-2.1 0-3.9 2.4-6 2-2.1-.4-2.8-3.4-1.5-4.500"/><circle cx="16" cy="7" r="5"/>',
@@ -781,6 +785,8 @@ function settingsView() {
     el('p', { textContent: `Versión instalada: ${state.version}. Cuando hay una nueva, Pikafy te avisa y la instalas con un clic.` }),
     el('p', {}, lookUp),
     el('p', {}, el('button', { className: 'chip', textContent: 'Instalar desde un archivo…', onclick: async () => { const msg = await window.pikafy.update(); if (msg) toast(msg); } })),
+    el('h3', { textContent: 'Rendimiento' }),
+    el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !!state.saver, onchange: (e) => { state.saver = e.target.checked; document.body.classList.toggle('saver', state.saver); save(); } }), 'Modo ahorro: sin animaciones ni desenfoques, y la interfaz se actualiza menos. Gasta menos CPU y batería.'),
     el('h3', { textContent: 'YouTube' }),
     el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: state.liveYt !== false, onchange: (e) => { state.liveYt = e.target.checked; save(); } }), 'Buscar en YouTube mientras escribo (cada búsqueda gasta cuota diaria de tu clave)'),
     el('p', { textContent: 'Para buscar en YouTube necesitas una clave gratuita: crea un proyecto en Google Cloud, activa "YouTube Data API v3" y crea una clave de API. Tiene un límite diario de búsquedas.' }),
@@ -912,11 +918,11 @@ $('#find').onsubmit = (e) => {
 $('#play').onclick = toggle;
 $('#next').onclick = next;
 $('#prev').onclick = prev;
-for (const name of ['shuffle', 'repeat']) $(`#${name}`).onclick = (e) => e.currentTarget.classList.toggle('on', (state[name] = !state[name]));
+for (const name of ['shuffle', 'repeat']) $(`#${name}`).onclick = () => { state[name] = !state[name]; $(`#${name}`).classList.toggle('on', state[name]); fsRefresh(); };
 $('#volume').oninput = (e) => setVolume(Number(e.target.value));
 let preMute = 0;
 $('#muteBtn').onclick = () => { if (state.volume > 0) { preMute = state.volume; setVolume(0); } else setVolume(preMute || 80); save(); };
-$('#fullBtn').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+$('#fullBtn').onclick = () => openFs();
 $('#back').onclick = () => navigate(-1);
 $('#fwd').onclick = () => navigate(1);
 $('#addBtn').onclick = (e) => { e.stopPropagation(); if (current()) openAddMenu(current(), $('#addBtn')); };
@@ -939,13 +945,21 @@ audio.onplay = audio.onpause = updatePlayButton;
 audio.onplaying = () => (failures = 0);
 audio.onended = ended;
 audio.onerror = () => { if (audio.getAttribute('src')) failed(); };
+let seekTick = 0;
 setInterval(() => {
+  if (state.saver && seekTick++ % 2) return; // modo ahorro: la barra se actualiza cada segundo
   const isYt = current()?.source === 'youtube';
   const pos = isYt ? yt?.getCurrentTime?.() || 0 : audio.currentTime;
   const dur = isYt ? yt?.getDuration?.() || 0 : audio.duration;
   $('#cur').textContent = time(pos);
   $('#dur').textContent = current()?.source === 'radio' ? 'directo' : time(dur);
-  if (document.activeElement !== $('#seek')) $('#seek').value = isFinite(dur) && dur > 0 ? (pos / dur) * 1000 : 0;
+  const f = isFinite(dur) && dur > 0 ? (pos / dur) * 1000 : 0;
+  if (document.activeElement !== $('#seek')) $('#seek').value = f;
+  if (fsOpen) {
+    $('#fsCur').textContent = time(pos);
+    $('#fsRem').textContent = current()?.source === 'radio' ? 'directo' : isFinite(dur) && dur > 0 ? `-${time(Math.max(dur - pos, 0))}` : '0:00';
+    if (document.activeElement !== $('#fsSeek')) $('#fsSeek').value = f;
+  }
 }, 500);
 $('#seek').onchange = (e) => e.target.blur();
 window.pikafy.onControl((action) => {
@@ -957,7 +971,8 @@ window.pikafy.onControl((action) => {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt', 'saver']) if (data[k] !== undefined) state[k] = data[k];
+  document.body.classList.toggle('saver', !!state.saver);
   setVolume(state.volume);
   const gone = purgeAudius();
   if (gone) { window.pikafy.save(state); setTimeout(() => toast(`Audius ya no está en la app: se quitaron ${gone} canciones guardadas de ahí.`), 1500); }
@@ -983,3 +998,84 @@ window.addEventListener('DOMContentLoaded', async () => {
   loadHome();
   cloudStart();
 });
+
+/* ---------- Pantalla completa (letra + portada) ---------- */
+const fsIcons = { '#fsExit': 'compress', '#fsPrev': 'prev', '#fsNext': 'next', '#fsShuffle': 'shuffle', '#fsRepeat': 'repeat', '#fsLyrics': 'lyrics' };
+for (const [sel, name] of Object.entries(fsIcons)) $(sel).replaceChildren(icon(name));
+// Los vídeos de YouTube se ven siempre: en este modo el propio reproductor ocupa el sitio de la portada.
+function fsPlaceVideo() {
+  const v = $('#video');
+  if (!fsOpen || current()?.source !== 'youtube') { v.removeAttribute('style'); yt?.setSize?.(340, 220); return; }
+  const r = $('#fsArt').getBoundingClientRect();
+  Object.assign(v.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, padding: '0', zIndex: '60', background: '#000', borderRadius: '10px', overflow: 'hidden' });
+  v.querySelector('iframe')?.style.setProperty('width', '100%'); v.querySelector('iframe')?.style.setProperty('height', '100%');
+  yt?.setSize?.(r.width, r.height);
+}
+// Fondo: la portada reducida a 32x18 píxeles y estirada (queda difuminada sin gastar GPU en un desenfoque).
+let bgRun = 0;
+function paintFsBg(art) {
+  const c = $('#fsBg'), ctx = c.getContext('2d'), run = ++bgRun;
+  ctx.fillStyle = '#2a2a2e'; ctx.fillRect(0, 0, c.width, c.height);
+  if (!art) return;
+  const img = new Image();
+  img.onload = () => { if (run === bgRun) ctx.drawImage(img, 0, 0, c.width, c.height); };
+  img.src = thumb(art);
+}
+function fsRefresh(track) {
+  if (!fsOpen) return;
+  const t = current();
+  if (track) {
+    $('#fsTitle').textContent = t?.title || '';
+    $('#fsArtist').textContent = t?.artist || '';
+    const yv = t?.source === 'youtube';
+    $('#fs').classList.toggle('wide', yv);
+    $('#fsArt').replaceChildren(!yv && t ? cover(t.art) : '');
+    paintFsBg(t?.art);
+    requestAnimationFrame(fsPlaceVideo);
+  }
+  $('#fsPlay').replaceChildren(icon(isPlaying() ? 'pause' : 'play'));
+  $('#fsMute').replaceChildren(icon(state.volume === 0 ? 'mute' : 'volume'));
+  $('#fsVolume').value = state.volume;
+  $('#fsShuffle').classList.toggle('on', !!state.shuffle);
+  $('#fsRepeat').classList.toggle('on', !!state.repeat);
+  $('#fsLyrics').classList.toggle('on', lyr.on);
+  $('#fs').classList.toggle('nolyrics', !lyr.on || t?.source === 'radio');
+}
+const recenter = () => { if (fsOpen && !lyr.userScroll) lyr.active = -2; };
+function openFs() {
+  if (!current() || fsOpen) return;
+  fsOpen = true;
+  $('#fs').hidden = false;
+  document.body.classList.add('fsopen');
+  $('#fsRight').append($('#lyrics'), $('#source'));
+  lyr.active = -2; // fuerza a centrar la línea actual en el nuevo contenedor
+  setTimeout(recenter, 450); setTimeout(recenter, 1200); // y otra vez cuando la ventana ya está en pantalla completa
+  fsRefresh(true);
+  document.documentElement.requestFullscreen?.().catch(() => {});
+}
+function closeFs() {
+  if (!fsOpen) return;
+  fsOpen = false;
+  $('#fs').hidden = true;
+  document.body.classList.remove('fsopen');
+  $('#lyricsPanel').prepend($('#lyrics')); $('#lyricsPanel').append($('#source'));
+  lyr.active = -2;
+  fsPlaceVideo();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('#fsExit').onclick = closeFs;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) closeFs(); else if (fsOpen) setTimeout(fsPlaceVideo, 80); });
+let resizeT = 0;
+addEventListener('resize', () => { if (!fsOpen) return; fsPlaceVideo(); clearTimeout(resizeT); resizeT = setTimeout(recenter, 200); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fsOpen) closeFs(); });
+$('#fsPlay').onclick = toggle;
+$('#fsNext').onclick = next;
+$('#fsPrev').onclick = prev;
+$('#fsShuffle').onclick = () => $('#shuffle').click();
+$('#fsRepeat').onclick = () => $('#repeat').click();
+$('#fsLyrics').onclick = () => { $('#lyricsButton').click(); fsRefresh(); };
+$('#fsVolume').oninput = (e) => setVolume(Number(e.target.value));
+$('#fsMute').onclick = () => $('#muteBtn').click();
+$('#fsSeek').oninput = (e) => { $('#seek').value = e.target.value; $('#seek').oninput({ target: $('#seek') }); };
+$('#fsSeek').onchange = (e) => e.target.blur();
+$('#fsVolume').onchange = save;
