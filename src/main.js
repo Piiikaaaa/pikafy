@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell, net, nativeImage } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -150,7 +150,10 @@ function serve(req, res) {
 }
 
 function createWindow() {
+  let icon;
+  try { icon = nativeImage.createFromBuffer(Buffer.from(require('./ui/icon.js'), 'base64')); } catch {}
   win = new BrowserWindow({
+    ...(icon && !icon.isEmpty() ? { icon } : {}),
     width: 1400, height: 840, minWidth: 1100, minHeight: 600,
     backgroundColor: '#000000', autoHideMenuBar: true, title: 'Pikafy',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: 64 },

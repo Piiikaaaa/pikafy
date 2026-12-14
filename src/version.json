@@ -1,9 +1,6 @@
 {
-  "version": "1.14.0",
+  "version": "1.14.1",
   "notes": [
-    "Letras mucho más precisas: Pikafy coge el texto de Genius y le pone los tiempos reales de NetEase, emparejando línea a línea. Si una línea no coincide, se coloca entre sus vecinas.",
-    "Si no hay tiempos reales, el reparto automático ahora cuenta las sílabas de cada línea y las pausas entre estrofas, en vez de repartir a partes iguales.",
-    "Botón de play de las tarjetas corregido: ahora está bien centrado y en negro sobre el círculo morado.",
-    "Las portadas de YouTube se recortan para llenar el cuadrado, sin barras negras."
+    "Logo nuevo de Pikafy: en la barra superior, en el perfil y en el icono de la ventana."
   ]
 }
