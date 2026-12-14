@@ -127,8 +127,8 @@ button.title:hover { text-decoration: underline; }
 .cards.wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); grid-auto-columns: auto; overflow: visible; }
 .artbox { position: relative; margin-bottom: 12px; }
 .card .artbox .cover { margin-bottom: 0; }
-.fab { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #000; box-shadow: 0 8px 16px #0006; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; }
-.fab .icon { width: 20px; height: 20px; }
+.card .fab, .fab { position: absolute; margin: 0; overflow: visible; font-size: 0; line-height: 0; right: 8px; bottom: 8px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #000; box-shadow: 0 8px 16px #0006; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; }
+.card .fab .icon, .fab .icon { width: 22px; height: 22px; margin: 0; color: #000; display: flex; }
 .card:hover .fab { opacity: 1; transform: none; }
 .fab:hover { transform: scale(1.06) !important; }
 .card { min-width: 0; padding: 12px; border-radius: 8px; text-align: left; transition: background .2s; }

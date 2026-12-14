@@ -311,9 +311,11 @@ function icon(name) {
 }
 const paintIcons = () => document.querySelectorAll('[data-icon]').forEach((n) => n.prepend(icon(n.dataset.icon)));
 
+// Las miniaturas 'mqdefault' de YouTube son 16:9 sin bandas negras: al recortar en cuadrado llenan toda la portada.
+const thumb = (art) => art.replace(/\/(?:default|hqdefault)\.jpg/, '/mqdefault.jpg');
 function cover(art, ic = 'note') {
   const box = el('div', { className: 'cover' }, icon(ic));
-  if (art) box.append(el('img', { src: art.replace('/default.jpg', '/hqdefault.jpg').replace('150x150', '480x480'), alt: '', onerror() { this.remove(); } }));
+  if (art) box.append(el('img', { src: thumb(art), alt: '', onerror() { this.remove(); } }));
   return box;
 }
 
@@ -603,7 +605,7 @@ const when = (ts) => {
 };
 function trackRow(t, list, i, playlist) {
   const playing = current() && key(current()) === key(t);
-  const art = t.art ? el('img', { src: t.art, alt: '', onerror() { this.replaceWith(el('div', { className: 'noimg' })); } }) : el('div', { className: 'noimg' });
+  const art = t.art ? el('img', { src: thumb(t.art), alt: '', onerror() { this.replaceWith(el('div', { className: 'noimg' })); } }) : el('div', { className: 'noimg' });
   const add = el('button', { className: 'addbtn rowadd', onclick: (e) => { e.stopPropagation(); openAddMenu(t, add); } });
   paintAddBtn(add, t);
   const play = () => playFrom(list, i);

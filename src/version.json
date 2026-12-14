@@ -1,1 +1,9 @@
-{ "version": "1.13.0", "notes": ["Buscador en vivo: mientras escribes salen tus listas y artistas al instante, y canciones de YouTube y radios unos instantes después. Pulsa una para reproducirla o el + para guardarla, sin darle a Enter.", "Las letras se buscan ahora también en Genius y se sincronizan solas. Si la canción no tiene letra con tiempos, Pikafy reparte las líneas a lo largo de la canción.", "Las letras siempre están animadas y se ha quitado la barra de debajo (animación, ajuste de tiempo, subtítulos y cambiar letra).", "Reproductor de YouTube más limpio, sin su barra de controles: los mandas desde la barra de Pikafy.", "Audius se ha quitado de la app (también las canciones guardadas de ahí).", "Botón de play centrado."] }
+{
+  "version": "1.14.0",
+  "notes": [
+    "Letras mucho más precisas: Pikafy coge el texto de Genius y le pone los tiempos reales de NetEase, emparejando línea a línea. Si una línea no coincide, se coloca entre sus vecinas.",
+    "Si no hay tiempos reales, el reparto automático ahora cuenta las sílabas de cada línea y las pausas entre estrofas, en vez de repartir a partes iguales.",
+    "Botón de play de las tarjetas corregido: ahora está bien centrado y en negro sobre el círculo morado.",
+    "Las portadas de YouTube se recortan para llenar el cuadrado, sin barras negras."
+  ]
+}
