@@ -20,3 +20,7 @@ LISTAS COLABORATIVAS (Pikafy 1.19)
 Para poder invitar a amigos a una lista, abre Supabase > SQL Editor, pega el contenido de
 colaborar-listas.sql y pulsa Run (una sola vez). Sin esto, "Invitar a colaboradores" avisará de que falta.
 Compartir con código no necesita nada: botón derecho en una lista > Compartir > Copiar código.
+
+MODO JAM (Pikafy 1.20)
+Para usar la Jam, abre Supabase > SQL Editor, pega el contenido de jam.sql y pulsa Run (una sola vez).
+Botón de la Jam (junto a la cola) > Iniciar una Jam > pasa el código de 6 letras a tus amigos.

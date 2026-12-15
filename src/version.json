@@ -1,7 +1,7 @@
 {
-  "version": "1.19.0",
+  "version": "1.20.0",
   "notes": [
-    "Compartir listas: clic derecho > Compartir > Copiar código. Tu amigo lo pega en Crear > Importar lista > Pegar código de Pikafy y recibe la lista (privada).",
-    "Listas colaborativas: clic derecho > Invitar a colaboradores (o el icono de persona sobre las canciones). Tus amigos ven la lista en su biblioteca, pueden añadir y quitar canciones y todo se sincroniza. Quien no es el dueño puede abandonarla. Hay que ejecutar colaborar-listas.sql una vez en Supabase (ver LEEME.txt)."
+    "Modo Jam: cola compartida con amigos. Botón de personas junto a la cola > Iniciar una Jam. Tus amigos se unen con el código, añaden canciones (se ve quién añadió cada una) y oyen lo mismo a la vez. El anfitrión controla la reproducción, puede quitar gente y cerrar la Jam. Hay que ejecutar jam.sql una vez en Supabase (ver LEEME.txt).",
+    "Arreglado: el submenú de Compartir (y otros submenús) se quedaba escondido bajo el menú."
   ]
 }

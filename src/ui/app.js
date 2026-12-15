@@ -3,6 +3,8 @@ const audio = new Audio();
 const NAMES = { youtube: 'YouTube', radio: 'Radio', local: 'Mi música', people: 'Personas' };
 const state = { view: 'home', liveYt: true, share: true, last: null, homeTab: 'all', expanded: '', libTab: 'lists', libQuery: '', libSort: 'recent', sync: null, seen: '', update: null, offered: '', recent: [], profile: '', avatar: '', following: [], plays: {}, cloud: null, remote: null, offsets: {}, myLyrics: {}, animate: true, version: '', home: {}, group: null, filter: 'all', query: '', results: {}, library: [], favorites: [], playlists: [], ytKey: '', volume: 80, queue: [], index: -1, shuffle: false, repeat: false };
 let fsOpen = false;
+const jam = { role: null, id: null, code: '', hostId: '', hostName: '', members: [], timer: null, last: null, lastPush: 0, curKey: '', memberAt: 0, seenAt: 0, lastAt: 0, syncing: false, busy: false, warned: false, startedAt: 0, paint: null, paintKey: '', fillKey: '' };
+const jamGuard = () => { if (jam.role === 'guest' && !jam.syncing) { toast('Solo el anfitrión controla la reproducción de la Jam'); return true; } return false; };
 let yt = null, ytReady = null, searchRun = 0, loadRun = 0, failures = 0, idle = false, searchedKey = '';
 
 // Los textos remotos se insertan siempre como texto, nunca como HTML.
@@ -157,11 +159,12 @@ function failed() {
   if (failedRun === loadRun) return;
   failedRun = loadRun;
   toast(`No se puede reproducir "${current().title}"`);
-  if (++failures < 5 && state.index < state.queue.length - 1) { state.index++; start(); }
+  if (jam.role !== 'guest' && ++failures < 5 && state.index < state.queue.length - 1) { state.index++; start(); }
 }
 // ctx = { kind: 'list', name }: se reproduce esa lista. Si no, la cola se llena con canciones del mismo artista y relacionadas.
 function playFrom(list, i, ctx) {
   const t = list[i];
+  if (jam.role === 'guest' && !jam.syncing) return jamAddTracks(t ? [t] : []); // en una Jam, el invitado añade a la cola del anfitrión
   failures = 0;
   if (ctx?.kind === 'list' || !t || t.source !== 'youtube') { state.queue = [...list]; state.index = i; state.ctx = ctx || null; start(); return; }
   state.queue = [t]; state.index = 0; state.ctx = { kind: 'artist', name: t.artist };
@@ -201,6 +204,7 @@ async function fillRelated(t, pool = []) {
 }
 let fillBusy = false;
 function next() {
+  if (jamGuard()) return;
   if (!state.queue.length) return;
   if (state.shuffle && state.queue.length > 1) {
     let i;
@@ -210,16 +214,19 @@ function next() {
   start();
 }
 function prev() {
+  if (jamGuard()) return;
   if (!state.queue.length) return;
   state.index = (state.index - 1 + state.queue.length) % state.queue.length;
   start();
 }
 function ended() {
+  if (jam.role === 'guest') return; // el anfitrión decide cuándo cambia la canción
   if (state.repeat) return start();
   if (state.shuffle || state.index < state.queue.length - 1) next();
 }
 const isPlaying = () => (current()?.source === 'youtube' ? yt?.getPlayerState?.() === 1 : !audio.paused);
 function toggle() {
+  if (jamGuard()) return;
   const t = current();
   if (!t) return;
   if (idle) return start(); // canción recordada al abrir: aún no se ha cargado
@@ -315,6 +322,7 @@ const ICONS = {
   unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
   userplus: '<circle cx="10" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 7-6s7 2 7 6M19 6v6M16 9h6"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  jam: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 .8 3 2.4 3 5"/>',
   pin: '<path d="m15 4 5 5-3 1-3 3 1 4-2 2-3-5-5 5-1-1 5-5-5-3 2-2 4 1 3-3z"/>',
   compress: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   heart: '<path class="fill" d="M12 20.5S3 15 3 9a4.5 4.5 0 0 1 9-1.5A4.5 4.5 0 0 1 21 9c0 6-9 11.5-9 11.5z"/>',
@@ -622,6 +630,8 @@ function openMenu(x, y, items) {
           const w = s.offsetWidth || 240;
           if (r.right + w > innerWidth - 8) { s.style.left = 'auto'; s.style.right = '100%'; }
           s.style.maxHeight = `${innerHeight - 24}px`;
+          const b = s.getBoundingClientRect().bottom;
+          if (b > innerHeight - 8) s.style.top = `${-6 - (b - innerHeight + 8)}px`;
         };
         menu.append(wrap);
       } else {
@@ -653,6 +663,8 @@ function confirmDialog(title, text, okLabel, run) {
 function queueAdd(list, name) {
   const tracks = list.filter(Boolean).map((t) => ({ ...t }));
   if (!tracks.length) return toast('No hay canciones que añadir');
+  if (jam.role === 'guest') return jamAddTracks(tracks);
+  if (jam.role === 'host') for (const t of tracks) t.by = jam.hostName;
   if (!current()) return playFrom(tracks, 0, { kind: 'list', name: name || 'Cola' });
   state.queue.push(...tracks);
   renderQueue();
@@ -1126,6 +1138,7 @@ paintIcons();
 $('#libSort').append(icon('sort'));
 updatePlayButton();
 $('#homeBtn').onclick = () => go('home');
+$('#jamBtn').onclick = () => jamDialog();
 $('#queueBtn').onclick = () => { state.queueOpen = !state.queueOpen; if (state.queueOpen) state.qtab = state.qtab || 'queue'; updateSide(); renderQueue(); };
 $('#qclose').onclick = () => { state.queueOpen = false; lyr.active = -2; updateSide(); };
 for (const b of document.querySelectorAll('#qtabs [data-q]')) b.onclick = () => { state.qtab = b.dataset.q; renderQueue(); };
@@ -1166,7 +1179,7 @@ $('#find').onsubmit = (e) => {
 $('#play').onclick = toggle;
 $('#next').onclick = next;
 $('#prev').onclick = prev;
-for (const name of ['shuffle', 'repeat']) $(`#${name}`).onclick = () => { state[name] = !state[name]; $(`#${name}`).classList.toggle('on', state[name]); fsRefresh(); };
+for (const name of ['shuffle', 'repeat']) $(`#${name}`).onclick = () => { if (jamGuard()) return; state[name] = !state[name]; $(`#${name}`).classList.toggle('on', state[name]); fsRefresh(); };
 $('#volume').oninput = (e) => setVolume(Number(e.target.value));
 let preMute = 0;
 $('#muteBtn').onclick = () => { if (state.volume > 0) { preMute = state.volume; setVolume(0); } else setVolume(preMute || 80); save(); };
@@ -1185,6 +1198,7 @@ $('#libSort').onclick = () => { state.libSort = state.libSort === 'alpha' ? 'rec
 document.querySelectorAll('[data-lib]').forEach((b) => (b.onclick = () => { state.libTab = b.dataset.lib; renderLibrary(); }));
 $('#volume').onchange = save;
 $('#seek').oninput = (e) => {
+  if (jamGuard()) return;
   const f = e.target.value / 1000;
   if (current()?.source === 'youtube') yt?.seekTo?.(f * yt.getDuration(), true);
   else if (isFinite(audio.duration)) audio.currentTime = f * audio.duration;
@@ -1401,7 +1415,7 @@ $('#fsVolume').onchange = save;
 function qRow(t, onclick, playing) {
   return el('button', { className: `qrow${playing ? ' playing' : ''}`, onclick },
     el('div', { className: 'qart' }, cover(t.art)),
-    el('div', { className: 'qtext' }, el('strong', { textContent: t.title }), el('span', { textContent: t.artist })));
+    el('div', { className: 'qtext' }, el('strong', { textContent: t.title }), el('span', { textContent: t.by ? `${t.artist} • añadida por ${t.by}` : t.artist })));
 }
 function renderQueue() {
   if (!state.queueOpen) return;
@@ -1409,12 +1423,13 @@ function renderQueue() {
   for (const b of document.querySelectorAll('#qtabs [data-q]')) b.classList.toggle('on', b.dataset.q === tab);
   const head = (text) => el('h4', { textContent: text }), note = (text) => el('p', { className: 'qnote', textContent: text });
   const out = [];
+  if (jam.role) out.push(el('button', { className: 'jambanner', onclick: () => jamDialog() }, icon('jam'), el('span', { textContent: jam.role === 'host' ? `Jam activa • código ${jam.code}` : `Jam de ${jam.hostName}` }), el('small', { textContent: `${jam.members.length + (jam.role === 'host' ? 1 : 0)} participantes` })));
   if (tab === 'queue') {
-    if (t) out.push(head('Sonando'), qRow(t, toggle, true));
+    if (t) out.push(head('Sonando'), qRow(t, () => toggle(), true));
     const rest = state.queue.slice(state.index + 1);
     const c = state.ctx;
     const title = c?.kind === 'list' ? `A continuación de ${c.name}` : c?.kind === 'artist' && c.name ? `Más de ${c.name} y relacionadas` : 'A continuación';
-    if (rest.length) out.push(head(title), ...rest.slice(0, 150).map((x, k) => qRow(x, () => { state.index = state.index + 1 + k; start(); })));
+    if (rest.length) out.push(head(title), ...rest.slice(0, 150).map((x, k) => qRow(x, () => { if (jamGuard()) return; state.index = state.index + 1 + k; start(); })));
     else out.push(note(fillBusy ? 'Buscando canciones relacionadas…' : c?.kind === 'artist' && !state.ytKey ? 'No tengo más canciones de este artista. Con una clave de YouTube (en Ajustes) busco más.' : 'No hay más canciones en la cola.'));
     if (state.shuffle && rest.length) out.push(note('Aleatorio activado: la siguiente canción se elige al azar.'));
   } else {

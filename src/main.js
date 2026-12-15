@@ -13,7 +13,7 @@ app.setAppUserModelId('local.pikafy'); // identifica la app en la barra de tarea
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
 
 const AUDIO = { '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac' };
-const UI = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/lyrics.js': ['lyrics.js', 'text/javascript; charset=utf-8'], '/cloud.js': ['cloud.js', 'text/javascript; charset=utf-8'], '/collab.js': ['collab.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const UI = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/lyrics.js': ['lyrics.js', 'text/javascript; charset=utf-8'], '/cloud.js': ['cloud.js', 'text/javascript; charset=utf-8'], '/collab.js': ['collab.js', 'text/javascript; charset=utf-8'], '/jam.js': ['jam.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
 const localFiles = new Map(); // id -> ruta
 let win, port;
 
