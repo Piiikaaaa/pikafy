@@ -1,4 +1,4 @@
-/* Letras de varias fuentes: archivo local, LRCLIB, Genius, descripción del vídeo y lyrics.ovh. Siempre animadas. */
+/* Letras de varias fuentes: archivo local, LRCLIB (la única que se sincroniza), Genius, descripción del vídeo y lyrics.ovh. */
 const lyr = { on: true, key: '', lines: [], active: -1, cache: new Map(), userScroll: 0 };
 
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -110,123 +110,30 @@ async function fromGenius(info) {
   const html = await window.pikafy.geniusPage(pick.url);
   return html ? parseGenius(html) : null;
 }
-// Una línea cantada dura más cuantas más sílabas tiene (aproximado para español e inglés).
-const syllables = (s) => Math.max(1, (norm(s).match(/[aeiouy]+/g) || []).length);
-const lineWeight = (s) => syllables(s) + 0.3 * s.split(' ').length;
-// Letra sin tiempos: se reparte la duración de la canción según las sílabas de cada línea y las pausas entre estrofas.
-function estimate(text, dur) {
-  if (!dur) return [];
-  const rows = [];
-  for (const raw of text.replace(/\r/g, '').split('\n')) {
-    const l = raw.trim();
-    if (/^\[[^\]]*\]$/.test(l)) continue; // [Verso 1], [Estribillo]…
-    if (!l) { if (rows.length && rows.at(-1).text) rows.push({ text: '', w: 3.5 }); continue; }
-    rows.push({ text: l, w: lineWeight(l) });
-  }
-  while (rows.length && !rows.at(-1).text) rows.pop();
-  const start = Math.min(dur * 0.06, 18), end = dur * 0.95;
-  const total = rows.reduce((n, r) => n + r.w, 0) || 1;
-  const out = [];
-  let t = start;
-  for (const r of rows) {
-    if (r.text) out.push({ time: t, text: r.text });
-    t += ((end - start) * r.w) / total;
-  }
-  return out;
-}
-
-// NetEase: letra con tiempos de un catálogo grande. Sus datos de autoría se descartan.
-const CREDITS = /^(作词|作曲|编曲|制作人|混音|母带|录音|监制|词|曲|lyrics?\s*(by|:)|written\s*by|composed?\s*(by|:)|music\s*by|produced\s*by|arranged\s*by)/i;
-async function fromNetease(info) {
-  const hits = await window.pikafy.neteaseSearch(`${info.artist} ${info.title}`);
-  const title = norm(info.title), artist = norm(info.artist);
-  const same = (a, b) => !!a && !!b && (a === b || ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
-  const pick = hits.find((h) => same(norm(clean(h.title)), title) && (!artist || same(norm(h.artist), artist) || norm(h.artist).split(' ').some((w) => w.length > 2 && artist.includes(w))));
-  if (!pick) return null;
-  const lrc = await window.pikafy.neteaseLyric(pick.id);
-  if (!lrc) return null;
-  const lines = parseLrc(lrc).filter((x) => x.text !== '• • •' && !CREDITS.test(x.text.replace(/^[\s\[(]+/, '')) && !/纯音乐|暂无歌词|歌词.*(请|欣赏)/.test(x.text));
-  return lines.length >= 4 ? lines : null;
-}
-// Alinea el texto de Genius con las líneas con tiempos de otra fuente (por parecido de texto) y le pone esos tiempos.
-const bigrams = (s) => { const n = norm(s).replace(/ /g, ''), m = new Map(); for (let i = 0; i < n.length - 1; i++) m.set(n.slice(i, i + 2), (m.get(n.slice(i, i + 2)) || 0) + 1); return m; };
-function dice(a, b) {
-  let inter = 0, na = 0, nb = 0;
-  for (const v of a.values()) na += v;
-  for (const v of b.values()) nb += v;
-  if (!na || !nb) return 0;
-  for (const [k, v] of a) inter += Math.min(v, b.get(k) || 0);
-  return (2 * inter) / (na + nb);
-}
-function alignLines(text, timed) {
-  const g = text.replace(/\r/g, '').split('\n').map((x) => x.trim()).filter((x) => x && !/^\[[^\]]*\]$/.test(x));
-  const n = g.length, m = timed.length;
-  if (n < 4 || m < 4) return null;
-  const gb = g.map(bigrams), tb = timed.map((x) => bigrams(x.text));
-  const sim = (i, j) => dice(gb[i], tb[j]);
-  const NEG = -1e9, best = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), how = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
-  for (let i = 1; i <= n; i++) { best[i][0] = best[i - 1][0] - 0.15; how[i][0] = 1; }
-  for (let j = 1; j <= m; j++) { best[0][j] = best[0][j - 1] - 0.1; how[0][j] = 2; }
-  for (let i = 1; i <= n; i++) {
-    for (let j = 1; j <= m; j++) {
-      const s = sim(i - 1, j - 1);
-      let v = best[i - 1][j - 1] + (s >= 0.5 ? s : NEG), h = 3;
-      if (best[i - 1][j] - 0.15 > v) { v = best[i - 1][j] - 0.15; h = 1; }
-      if (best[i][j - 1] - 0.1 > v) { v = best[i][j - 1] - 0.1; h = 2; }
-      best[i][j] = v; how[i][j] = h;
-    }
-  }
-  const anchor = new Array(n).fill(null);
-  let i = n, j = m, matched = 0;
-  while (i > 0 || j > 0) {
-    const h = how[i][j];
-    if (h === 3) { anchor[i - 1] = timed[j - 1].time; matched++; i--; j--; } else if (h === 1) i--; else j--;
-  }
-  if (matched / n < 0.5) return null; // no es la misma versión de la canción
-  // Las líneas sin pareja se reparten entre sus vecinas con tiempo, según su longitud.
-  const out = g.map((t) => ({ time: 0, text: t }));
-  let k = 0;
-  while (k < n) {
-    if (anchor[k] !== null) { out[k].time = anchor[k]; k++; continue; }
-    let e = k;
-    while (e < n && anchor[e] === null) e++;
-    const t0 = k > 0 ? out[k - 1].time : null, t1 = e < n ? anchor[e] : null;
-    const ws = g.slice(k, e).map(lineWeight), tot = ws.reduce((a, b) => a + b, 0);
-    let from, to;
-    if (t0 !== null && t1 !== null) { from = t0 + (t1 - t0) * 0.1; to = t1 - (t1 - t0) * 0.05; }
-    else if (t1 !== null) { to = t1; from = Math.max(t1 - 3.5 * (e - k), 0); }
-    else { from = t0 + 3; to = t0 + 3 + 3.5 * (e - k); }
-    let acc = from;
-    for (let q = k; q < e; q++) { out[q].time = acc; acc += ((to - from) * ws[q - k]) / tot; }
-    k = e;
-  }
-  for (let q = 1; q < n; q++) if (out[q].time <= out[q - 1].time) out[q].time = out[q - 1].time + 0.05;
-  return out;
-}
-const toLrc = (lines) => lines.map((l) => `[${String(Math.floor(l.time / 60)).padStart(2, '0')}:${(l.time % 60).toFixed(2).padStart(5, '0')}] ${l.text}`).join('\n');
 const asLyrics = (text, source) => (parseLrc(text).length ? { syncedLyrics: text, source } : { plainLyrics: text, source });
 
-// Prueba las fuentes por orden: LRCLIB con tiempos; si no, Genius (texto) + NetEase (tiempos); si no, Genius con tiempos automáticos.
+// Solo LRCLIB (y solo si la duración casi coincide) se sincroniza con la canción. El resto se muestra como texto fijo:
+// unos tiempos inventados o de otra versión siempre acaban desfasados.
+const SYNC_TOLERANCE = 4; // segundos de diferencia máxima entre el vídeo y la versión de la letra
+const plainOf = (lrc) => parseLrc(lrc).map((l) => (l.text === '• • •' ? '' : l.text)).join('\n');
 async function findAll(t, duration) {
   if (t.source === 'local') {
-    const text = await window.pikafy.sidecar(t.id);
+    const text = await window.pikafy.sidecar(t.id); // el archivo .lrc es tuyo: se respeta
     if (text?.trim()) return asLyrics(text, 'tu archivo');
   }
-  let found = null, error = null;
+  let found = null, error = null, fallback = null;
   try { found = await findLyrics(t, duration); } catch (e) { error = e; }
-  if (found) found = { ...found, source: 'LRCLIB' };
-  if (found?.syncedLyrics || found?.instrumental) return found;
+  if (found?.instrumental) return { ...found, source: 'LRCLIB' };
+  if (found?.syncedLyrics) {
+    if (!duration || !found.duration || Math.abs(found.duration - duration) <= SYNC_TOLERANCE) return { ...found, source: 'LRCLIB' };
+    fallback = { plainLyrics: plainOf(found.syncedLyrics), source: 'LRCLIB' }; // otra versión: sus tiempos no valen
+  } else if (found?.plainLyrics) fallback = { plainLyrics: found.plainLyrics, source: 'LRCLIB' };
   const info = songInfo(t);
   if (info.artist && info.title) {
-    const [timed, genius] = (await Promise.allSettled([fromNetease(info), fromGenius(info)])).map((r) => (r.status === 'fulfilled' ? r.value : null));
-    if (timed && genius) {
-      const aligned = alignLines(genius, timed);
-      if (aligned) return { syncedLyrics: toLrc(aligned), source: 'Genius + NetEase' };
-    }
-    if (timed) return { syncedLyrics: toLrc(timed), source: 'NetEase' };
+    const genius = await fromGenius(info).catch(() => null);
     if (genius) return { plainLyrics: genius, source: 'Genius' };
   }
-  if (found?.plainLyrics) return found;
+  if (fallback) return fallback;
   if (t.source === 'youtube') {
     const text = await videoDescription(t.id);
     if (text) return { plainLyrics: text, source: 'la descripción del vídeo' };
@@ -236,7 +143,7 @@ async function findAll(t, duration) {
     if (text) return { plainLyrics: text, source: 'lyrics.ovh' };
   }
   if (error) throw error;
-  return found;
+  return null;
 }
 
 const position = () => (current()?.source === 'youtube' ? yt?.getCurrentTime?.() || 0 : audio.currentTime);
@@ -261,13 +168,21 @@ function message(text) {
 }
 function showLyrics(found) {
   const synced = found?.syncedLyrics ? parseLrc(found.syncedLyrics) : [];
-  let lines = synced, auto = false;
-  if (!synced.length && found?.plainLyrics) { lines = estimate(found.plainLyrics, duration()); auto = lines.length > 0; }
   $('#lyrics').scrollTop = 0;
-  if (!lines.length) return message(found?.instrumental ? 'Esta canción es instrumental.' : 'No he encontrado la letra de esta canción.');
-  $('#source').textContent = `Fuente: ${found.source}${auto ? ' · tiempos automáticos' : ''}`;
+  if (!synced.length) {
+    // Texto fijo, sin seguir la canción: se lee desplazándote tú.
+    const rows = (found?.plainLyrics || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter((x) => !/^\[[^\]]*\]$/.test(x)).filter((x, i, a) => x || (i && a[i - 1]));
+    while (rows.length && !rows[0]) rows.shift();
+    while (rows.length && !rows.at(-1)) rows.pop();
+    if (!rows.length) return message(found?.instrumental ? 'Esta canción es instrumental.' : 'No he encontrado la letra de esta canción.');
+    lyr.lines = []; lyr.active = -1;
+    $('#source').textContent = `Fuente: ${found.source} · sin sincronizar`;
+    $('#lyrics').replaceChildren(...rows.map((x) => (x ? el('p', { className: 'line static', textContent: x }) : el('div', { className: 'gap' }))));
+    return;
+  }
+  $('#source').textContent = `Fuente: ${found.source}`;
   // Puntos animados durante la introducción.
-  lyr.lines = lines[0].time > 4 ? [{ time: 0, text: '• • •' }, ...lines] : lines;
+  lyr.lines = synced[0].time > 4 ? [{ time: 0, text: '• • •' }, ...synced] : synced;
   lyr.active = -1;
   $('#lyrics').replaceChildren(...lyr.lines.map((l) => {
     const dots = l.text === '• • •';

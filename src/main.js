@@ -110,31 +110,6 @@ async function artData(url) {
   } catch { return null; }
 }
 
-// Letras con tiempos de NetEase (servicio no oficial): se usan para dar tiempos exactos al texto de Genius.
-const NETEASE = { Referer: 'https://music.163.com/', Accept: 'application/json' };
-async function neteaseSearch(q) {
-  try {
-    const r = await net.fetch(`https://music.163.com/api/search/get/web?csrf_token=&hlpretag=&hlposttag=&type=1&offset=0&total=true&limit=8&s=${encodeURIComponent(q)}`, { headers: NETEASE, signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return [];
-    const songs = JSON.parse(await r.text()).result?.songs || [];
-    return songs.slice(0, 8).map((s) => ({
-      id: Number(s.id), title: String(s.name || ''),
-      artist: (s.artists || s.ar || []).map((a) => String(a.name || '')).join(', '),
-      duration: Number(s.duration || s.dt || 0) / 1000,
-    })).filter((s) => Number.isSafeInteger(s.id) && s.id > 0);
-  } catch { return []; }
-}
-async function neteaseLyric(id) {
-  id = Number(id);
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  try {
-    const r = await net.fetch(`https://music.163.com/api/song/lyric?id=${id}&lv=1&kv=1&tv=-1`, { headers: NETEASE, signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return null;
-    const text = JSON.parse(await r.text()).lrc?.lyric;
-    return typeof text === 'string' ? text.slice(0, 200000) : null;
-  } catch { return null; }
-}
-
 function serve(req, res) {
   // Solo se atiende a la propia app.
   if (req.headers.host !== `localhost:${port}`) return res.writeHead(403).end();
@@ -192,8 +167,6 @@ else {
     ipcMain.handle('library', library);
     ipcMain.handle('sidecar', (_e, id) => sidecar(String(id)));
     ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
-    ipcMain.handle('neteaseSearch', (_e, q) => neteaseSearch(String(q)));
-    ipcMain.handle('neteaseLyric', (_e, id) => neteaseLyric(id));
     ipcMain.handle('artData', (_e, url) => artData(url));
     ipcMain.handle('geniusSearch', (_e, q) => geniusSearch(String(q)));
     ipcMain.handle('geniusPage', (_e, url) => geniusPage(String(url)));

@@ -285,6 +285,8 @@ function safeTrack(x) {
   if (!x || !['youtube', 'radio'].includes(x.source) || typeof x.id !== 'string' || !x.id) return null;
   const t = { source: x.source, id: cleanText(x.id, 80), title: cleanText(x.title), artist: cleanText(x.artist), art: /^https:\/\//.test(x.art || '') ? x.art : '' };
   if (x.source === 'radio') { if (!/^https?:\/\//.test(x.url || '')) return null; t.url = x.url; }
+  if (x.pending === true && /^q:[a-z0-9]{1,12}$/.test(t.id)) t.pending = true; // canción importada sin buscar aún
+  else if (x.source === 'youtube' && !/^[\w-]{11}$/.test(t.id)) return null;
   return t;
 }
 function publishListening(t) {

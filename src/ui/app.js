@@ -124,6 +124,7 @@ function stopAll() {
 async function start() {
   const t = current();
   if (!t) return;
+  if (t.pending) return resolvePending(t); // canción importada: se busca en YouTube la primera vez que suena
   state.recent = [t, ...state.recent.filter((r) => key(r) !== key(t))].slice(0, 30);
   countPlay(t);
   idle = false;
@@ -170,14 +171,14 @@ function playFrom(list, i, ctx) {
 // Canciones del mismo artista que ya conoces y, si hay clave de YouTube, las que salen al buscar al artista (cada búsqueda gasta cuota, así que se guarda en ytCache).
 let fillRun = 0;
 async function fillRelated(t, pool = []) {
-  if (t.source !== 'youtube' || !t.artist) return;
+  if (t.source !== 'youtube' || !t.artist || t.pending) return;
   const run = ++fillRun, artist = t.artist.trim().toLowerCase();
   const still = () => run === fillRun && current() && key(current()) === key(t);
   const seen = new Set([...state.queue.map(key), ...state.recent.slice(0, 12).map(key)]);
   const add = (list, max) => {
     let n = 0;
     for (const x of list) {
-      if (n >= max || !x?.id || x.source !== 'youtube' || seen.has(key(x))) continue;
+      if (n >= max || !x?.id || x.pending || x.source !== 'youtube' || seen.has(key(x))) continue;
       seen.add(key(x)); state.queue.push(x); n++;
     }
     return n;
@@ -928,7 +929,14 @@ $('#homeBtn').onclick = () => go('home');
 $('#queueBtn').onclick = () => { state.queueOpen = !state.queueOpen; if (state.queueOpen) state.qtab = state.qtab || 'queue'; updateSide(); renderQueue(); };
 $('#qclose').onclick = () => { state.queueOpen = false; lyr.active = -2; updateSide(); };
 for (const b of document.querySelectorAll('#qtabs [data-q]')) b.onclick = () => { state.qtab = b.dataset.q; renderQueue(); };
-$('#create').onclick = () => editPlaylist(null);
+$('#create').onclick = (e) => {
+  e.stopPropagation();
+  const r = $('#create').getBoundingClientRect(), m = $('#createMenu');
+  m.style.left = `${Math.max(8, r.right - 190)}px`; m.style.top = `${r.bottom + 6}px`;
+  m.hidden = !m.hidden;
+};
+$('#newList').onclick = () => editPlaylist(null);
+$('#importList').onclick = () => importDialog();
 $('#friendsBtn').onclick = (e) => { e.stopPropagation(); if (typeof toggleFriends === 'function') toggleFriends(); };
 $('#avatar').onclick = (e) => {
   e.stopPropagation();
@@ -938,6 +946,7 @@ $('#avatar').onclick = (e) => {
 };
 document.addEventListener('click', (e) => {
   $('#menu').hidden = true;
+  $('#createMenu').hidden = true;
   if (!e.target.closest('#addMenu')) closeAddMenu();
   if (!e.target.closest('#friendsPanel')) $('#friendsPanel').hidden = true;
   if (!e.target.closest('#find, #addMenu')) hideSuggest();
@@ -1213,4 +1222,180 @@ function renderQueue() {
   const keep = box.scrollTop;
   box.replaceChildren(...out);
   box.scrollTop = keep;
+}
+
+/* ---------- Importar listas de Spotify / Apple Music ---------- */
+// Las canciones importadas solo traen título y artista. Quedan "pendientes" y se buscan en YouTube al reproducirlas
+// (cada búsqueda gasta cuota de tu clave, así se reparte según lo que escuches). El resultado se guarda para siempre.
+const tidy = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
+const hash36 = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };
+const pendingTrack = (x) => ({ source: 'youtube', id: `q:${hash36(`${x.artist}|${x.title}`.toLowerCase())}`, pending: true, title: x.title, artist: x.artist, art: '', addedAt: Date.now() });
+let pendRun = 0;
+async function matchTrack(t) {
+  const res = await searchYouTube(`${t.artist} ${t.title}`);
+  if (!res.length) return null;
+  const want = norm(clean(t.title)), who = norm(t.artist.split(',')[0]);
+  const bad = /\b(karaoke|cover|instrumental|nightcore|sped up|slowed|reverb|8d|remix|live|en vivo|tribute|tutorial|reaction)\b/i;
+  const score = (x, i) => {
+    const name = norm(clean(x.title));
+    return (name.includes(want) ? 100 : 0) + (who && (norm(x.artist).includes(who) || ` ${name} `.includes(` ${who} `)) ? 50 : 0) + (/topic$/i.test(x.artist) ? 20 : 0) + (/official|oficial/i.test(x.title) ? 10 : 0) - (bad.test(x.title) && !bad.test(t.title) ? 80 : 0) - i;
+  };
+  return res.map((x, i) => [score(x, i), x]).sort((p, q) => q[0] - p[0])[0][1];
+}
+async function resolvePending(t) {
+  const run = ++pendRun;
+  toast(`Buscando «${t.title}» en YouTube…`);
+  let found;
+  try { found = await matchTrack(t); } catch (e) { return toast(e.message); }
+  const now = current();
+  if (run !== pendRun || !now || key(now) !== key(t)) return; // mientras tanto se eligió otra canción
+  if (!found) {
+    toast(`No he encontrado «${t.title}» en YouTube.`);
+    if (++failures < 5 && state.index < state.queue.length - 1) { state.index++; start(); }
+    return;
+  }
+  const real = { source: 'youtube', id: found.id, title: t.title, artist: t.artist, art: found.art || '', ...(t.addedAt ? { addedAt: t.addedAt } : {}) };
+  const old = key(t);
+  for (const arr of [state.queue, state.favorites, state.recent, ...state.playlists.map((p) => p.tracks)]) for (let i = 0; i < arr.length; i++) if (arr[i] && key(arr[i]) === old) arr[i] = { ...real };
+  save(); render();
+  start();
+}
+
+// Lectores de archivos: devuelven [{ name, tracks: [{ title, artist }] }]
+function decodeText(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
+  return new TextDecoder('utf-8').decode(b).replace(/^\ufeff/, '');
+}
+function parseDelimited(text, d) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === d) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+function tableTracks(rows) {
+  if (rows.length < 2) return [];
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const find = (names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  const ti = find(['track name', 'trackname', 'song name', 'song', 'title', 'name', 'nombre', 'canción', 'cancion', 'track']);
+  const ai = find(['artist name(s)', 'artist name', 'artistname', 'artist', 'artists', 'artista', 'artistas', 'album artist']);
+  if (ti < 0 || ai < 0) return [];
+  return rows.slice(1).map((r) => ({ title: tidy(r[ti]), artist: tidy(r[ai]).replace(/;\s*/g, ', ') }));
+}
+const nm = (v) => (typeof v === 'string' ? v : v?.name);
+function jsonTrack(o) {
+  if (!o || typeof o !== 'object') return null;
+  const tr = typeof o.track === 'object' && o.track ? o.track : null;
+  const title = o.trackName ?? tr?.trackName ?? tr?.name ?? (typeof o.track === 'string' ? o.track : null) ?? o.title ?? o.name;
+  const arts = Array.isArray(o.artists) ? o.artists : Array.isArray(tr?.artists) ? tr.artists : null;
+  const artist = o.artistName ?? tr?.artistName ?? (arts ? arts.map(nm).filter(Boolean).join(', ') : null) ?? nm(o.artist) ?? nm(tr?.artist);
+  return title && artist ? { title: tidy(title), artist: tidy(artist) } : null;
+}
+function fromJson(data, name) {
+  const out = [];
+  const add = (n, arr) => { const tracks = (arr || []).map(jsonTrack).filter(Boolean); if (tracks.length) out.push({ name: n, tracks }); };
+  if (Array.isArray(data)) add(name, data);
+  else if (data && typeof data === 'object') {
+    if (Array.isArray(data.playlists)) for (const p of data.playlists) add(tidy(p?.name) || name, p?.items || p?.tracks || (Array.isArray(p) ? p : []));
+    if (Array.isArray(data.tracks)) add(Array.isArray(data.playlists) ? 'Canciones que te gustan (Spotify)' : name, data.tracks);
+    if (Array.isArray(data.items)) add(name, data.items);
+  }
+  return out;
+}
+function fromPlist(text, name) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  const root = doc.querySelector('plist > dict');
+  if (doc.querySelector('parsererror') || !root) return [];
+  const dictOf = (d) => { const o = {}, k = [...d.children]; for (let i = 0; i < k.length - 1; i += 2) if (k[i].tagName === 'key') o[k[i].textContent] = k[i + 1]; return o; };
+  const top = dictOf(root), tracks = new Map();
+  if (top.Tracks) for (const [id, node] of Object.entries(dictOf(top.Tracks))) { const o = dictOf(node); tracks.set(id, { title: tidy(o.Name?.textContent), artist: tidy(o.Artist?.textContent || o['Album Artist']?.textContent) }); }
+  const out = [];
+  for (const pl of top.Playlists?.children || []) {
+    const o = dictOf(pl), title = tidy(o.Name?.textContent);
+    if (!title || o.Master || o['Distinguished Kind']) continue;
+    const items = [...(o['Playlist Items']?.children || [])].map((it) => tracks.get(dictOf(it)['Track ID']?.textContent)).filter(Boolean);
+    if (items.length) out.push({ name: title, tracks: items });
+  }
+  return out;
+}
+function fromLines(text, name) {
+  const tracks = [];
+  let pendingInfo = null;
+  for (const raw of text.split('\n')) {
+    const l = raw.trim();
+    if (!l) continue;
+    const ext = /^#EXTINF:[^,]*,(.*)$/.exec(l);
+    const split = (s) => { const i = s.indexOf(' - '); return i > 0 ? { artist: tidy(s.slice(0, i)), title: tidy(s.slice(i + 3)) } : null; };
+    if (ext) { pendingInfo = split(ext[1]); continue; }
+    if (l.startsWith('#')) continue;
+    const t = pendingInfo || split(l.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,4}$/i, ''));
+    pendingInfo = null;
+    if (t) tracks.push(t);
+  }
+  return tracks.length ? [{ name, tracks }] : [];
+}
+function parseImport(text, fileName) {
+  const name = tidy(fileName.replace(/\.[^.]+$/, '')) || 'Lista importada';
+  const t = text.trim();
+  let out = [];
+  if (t.startsWith('{') || t.startsWith('[')) { try { out = fromJson(JSON.parse(t), name); } catch { out = []; } }
+  else if (t.startsWith('<')) out = fromPlist(t, name);
+  else if (/^#EXTM3U|^#EXTINF/m.test(t)) out = fromLines(t, name);
+  else {
+    const first = t.split('\n')[0];
+    const d = first.includes('\t') ? '\t' : first.includes(',') ? ',' : first.includes(';') ? ';' : null;
+    const table = d ? tableTracks(parseDelimited(t, d)) : [];
+    out = table.length ? [{ name, tracks: table }] : fromLines(t, name);
+  }
+  // limpieza: sin vacías ni repetidas, con tope
+  return out.map((l) => {
+    const seen = new Set();
+    const tracks = l.tracks.filter((x) => x.title && x.artist && !seen.has(`${x.artist}|${x.title}`.toLowerCase()) && seen.add(`${x.artist}|${x.title}`.toLowerCase())).slice(0, 2000);
+    return { name: tidy(l.name) || name, tracks };
+  }).filter((l) => l.tracks.length).slice(0, 100);
+}
+function importDialog() {
+  let lists = [], fileName = '';
+  const file = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.json,.xml,.plist,.m3u,.m3u8', hidden: true });
+  const pick = el('button', { className: 'chip', textContent: 'Elegir archivo…', onclick: () => file.click() });
+  const info = el('p', { className: 'qnote', textContent: 'Elige un archivo de lista exportado de Spotify (CSV de Exportify o tus datos en JSON) o de Apple Music (exportar lista como texto, XML o M3U8).' });
+  const box = el('div', { className: 'importlist' });
+  const ok = el('button', { className: 'primary', textContent: 'Importar', disabled: true });
+  const buttons = el('div', { className: 'buttons' }, el('button', { className: 'chip', textContent: 'Cancelar', onclick: () => close() }), ok);
+  const close = modal('Importar lista', info, el('p', {}, pick, file), box, buttons);
+  const refresh = () => {
+    const n = lists.filter((l) => l.on).length;
+    ok.disabled = !n;
+    ok.textContent = n > 1 ? `Importar ${n} listas` : 'Importar';
+  };
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    box.replaceChildren(); lists = []; refresh();
+    if (f.size > 8 * 1024 * 1024) return (info.textContent = 'El archivo es demasiado grande (máximo 8 MB).');
+    try { lists = parseImport(decodeText(await f.arrayBuffer()), f.name).map((l) => ({ ...l, on: true })); } catch { lists = []; }
+    fileName = f.name; pick.textContent = f.name;
+    if (!lists.length) return (info.textContent = 'No he encontrado canciones en ese archivo. Necesito una columna de título y otra de artista.');
+    info.textContent = `Se han encontrado ${lists.reduce((n, l) => n + l.tracks.length, 0)} canciones. Se buscarán en YouTube la primera vez que las reproduzcas.`;
+    box.replaceChildren(...lists.map((l) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: true, onchange: (e) => { l.on = e.target.checked; refresh(); } }), `${l.name} (${l.tracks.length} canciones)`)));
+    refresh();
+  };
+  ok.onclick = () => {
+    let last;
+    for (const l of lists.filter((x) => x.on)) {
+      last = { id: crypto.randomUUID(), name: l.name, desc: `Importada de ${fileName}`, cover: '', public: false, tracks: l.tracks.map(pendingTrack) };
+      state.playlists.push(last);
+    }
+    save(); close();
+    if (last) go(`list:${state.playlists.indexOf(last)}`);
+    toast('Lista importada. Es privada: puedes hacerla pública al editarla.');
+  };
 }
