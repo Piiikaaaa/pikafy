@@ -313,6 +313,8 @@ const ICONS = {
   trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+  userplus: '<circle cx="10" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 7-6s7 2 7 6M19 6v6M16 9h6"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   pin: '<path d="m15 4 5 5-3 1-3 3 1 4-2 2-3-5-5 5-1-1 5-5-5-3 2-2 4 1 3-3z"/>',
   compress: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   heart: '<path class="fill" d="M12 20.5S3 15 3 9a4.5 4.5 0 0 1 9-1.5A4.5 4.5 0 0 1 21 9c0 6-9 11.5-9 11.5z"/>',
@@ -667,8 +669,14 @@ function addAllTo(tracks, p) {
 }
 const listTargets = (skip) => [{ label: 'Canciones que te gustan', icon: 'heart', target: null }, ...state.playlists.filter((p) => p !== skip).map((p) => ({ label: p.name, icon: 'playlist', target: p }))];
 function removePlaylist(p) {
-  confirmDialog('¿Eliminar de Tu biblioteca?', `Se eliminará «${p.name}» de Tu biblioteca. Esta acción no se puede deshacer.`, 'Eliminar', () => {
-    state.playlists.splice(state.playlists.indexOf(p), 1);
+  const guest = p.collab && p.collab.owner !== state.cloud?.uid;
+  const text = guest ? `Dejarás de colaborar en «${p.name}» y desaparecerá de tu biblioteca. Los demás la conservan.`
+    : p.collab ? `Se eliminará «${p.name}» para ti y para todos sus colaboradores. Esta acción no se puede deshacer.`
+    : `Se eliminará «${p.name}» de Tu biblioteca. Esta acción no se puede deshacer.`;
+  confirmDialog(guest ? '¿Abandonar la lista?' : '¿Eliminar de Tu biblioteca?', text, guest ? 'Abandonar' : 'Eliminar', async () => {
+    if (p.collab) { try { await leaveCollab(p); } catch (e) { return toast(`No se pudo: ${e.message}`); } }
+    const i = state.playlists.indexOf(p);
+    if (i >= 0) state.playlists.splice(i, 1);
     save(); go('home'); renderLibrary();
   });
 }
@@ -682,17 +690,20 @@ function listMenu(view) {
     { label: 'Añadir a la cola', icon: 'queue', hint: 'Q', disabled: !tracks.length, run: () => queueAdd(tracks, name) },
     '-',
   ];
-  if (p) items.push({ label: 'Editar datos', icon: 'edit', run: () => editPlaylist(p) }, { label: 'Eliminar', icon: 'trash', run: () => removePlaylist(p) }, '-');
+  if (p) items.push({ label: 'Editar datos', icon: 'edit', run: () => editPlaylist(p) }, { label: p.collab && p.collab.owner !== state.cloud?.uid ? 'Abandonar lista' : 'Eliminar', icon: 'trash', run: () => removePlaylist(p) }, '-');
   items.push({ label: 'Crear lista', icon: 'plus', run: () => editPlaylist(null) }, { label: 'Importar lista…', icon: 'download', run: () => importDialog() }, '-');
   if (p) {
     items.push(
-      { label: p.public !== false ? 'Hacer privada' : 'Hacer pública', icon: p.public !== false ? 'lock' : 'unlock', run: () => { p.public = p.public === false; save(); render(); toast(p.public ? 'Ahora es pública: la verán tus amigos' : 'Ahora es privada'); } },
+      p.collab ? null : { label: p.public !== false ? 'Hacer privada' : 'Hacer pública', icon: p.public !== false ? 'lock' : 'unlock', run: () => { p.public = p.public === false; save(); render(); toast(p.public ? 'Ahora es pública: la verán tus amigos' : 'Ahora es privada'); } },
       { label: 'Añadir a otra lista', icon: 'playlist', disabled: !tracks.length, sub: listTargets(p).map((x) => ({ label: x.label, icon: x.icon, run: () => addAllTo(tracks, x.target) })) },
       { label: p.pinned ? 'Dejar de fijar' : 'Fijar lista', icon: 'pin', run: () => { p.pinned = !p.pinned; save(); renderLibrary(); } },
+      isCollabOwner(p) ? { label: 'Invitar a colaboradores', icon: 'userplus', run: () => inviteDialog(p) } : null,
     );
   } else items.push({ label: 'Añadir a una lista', icon: 'playlist', disabled: !tracks.length, sub: listTargets(null).filter((x) => x.target || view !== 'favorites').map((x) => ({ label: x.label, icon: x.icon, run: () => addAllTo(tracks, x.target) })) });
+  items.push('-', { label: 'Compartir', icon: 'link', disabled: !shareableCount(tracks), sub: [{ label: 'Copiar código de la lista', icon: 'link', run: () => copyCode(name, p?.desc, tracks) }] });
   return items;
 }
+const shareableCount = (tracks) => tracks.filter((t) => t.source !== 'local').length;
 // Menú de una canción.
 function trackMenu(t, list, i, playlist) {
   const has = (p) => (p ? p.tracks : state.favorites).some((x) => key(x) === key(t));
@@ -742,10 +753,11 @@ function editPlaylist(p) {
   const priv = el('button', { type: 'button', className: 'outline', onclick: () => { draft.public = !draft.public; paintPriv(); } });
   const paintPriv = () => priv.replaceChildren(icon(draft.public ? 'lock' : 'unlock'), el('span', { textContent: draft.public ? 'Hacer privada' : 'Hacer pública' }));
   paintPriv();
+  priv.hidden = !!p?.collab;
   const done = () => {
     const title = name.value.trim();
     if (!title) return name.focus();
-    const data = { name: title, desc: desc.value.trim(), cover: draft.cover, public: draft.public };
+    const data = { name: title, desc: desc.value.trim(), cover: draft.cover, public: p?.collab ? false : draft.public };
     if (p) Object.assign(p, data); else { p = { ...data, id: crypto.randomUUID(), tracks: [] }; state.playlists.push(p); }
     save(); close();
     go(`list:${state.playlists.indexOf(p)}`);
@@ -889,6 +901,7 @@ function listPage(o) {
       $('#shuffle').classList.add('on');
       playFrom(shownTracks, Math.floor(Math.random() * shownTracks.length), ctx);
     } }, icon('shuffle')),
+    ...(o.p && isCollabOwner(o.p) ? [el('button', { className: 'iconbtn', title: 'Invitar a colaboradores', onclick: () => inviteDialog(o.p) }, icon('userplus'))] : []),
     ...(menuable ? [more] : []));
   const second = el('div', { className: 'actions2' },
     ...(o.p ? [el('button', { className: 'chip withicon', onclick: () => addSongsDialog(o.p) }, icon('plus'), 'Añadir')] : []),
@@ -916,7 +929,7 @@ function listPage(o) {
 const libItems = () => [
   { view: 'favorites', title: 'Canciones que te gustan', sub: `Lista • ${state.favorites.length} canciones`, node: el('div', { className: 'cover liked' }, icon('heart')) },
   { view: 'local', title: 'Mi música', sub: `Carpeta • ${state.library.length} canciones`, art: '' },
-  ...state.playlists.map((p, i) => ({ view: `list:${i}`, title: p.name, sub: `${p.pinned ? '📌 ' : ''}Lista • ${owner()}`, art: p.cover || p.tracks.find((t) => t.art)?.art })),
+  ...state.playlists.map((p, i) => ({ view: `list:${i}`, title: p.name, sub: `${p.pinned ? '📌 ' : ''}${p.collab ? 'Colaborativa' : 'Lista'} • ${p.collab?.by || owner()}`, art: p.cover || p.tracks.find((t) => t.art)?.art })),
 ];
 function renderLibrary() {
   let items;
@@ -1052,8 +1065,8 @@ function renderContent() {
   } else if (v === 'favorites') nodes = listPage({ kind: 'Lista', title: 'Canciones que te gustan', coverNode: el('div', { className: 'big' }, el('div', { className: 'cover liked' }, icon('heart'))), meta: [who(), ` • ${state.favorites.length} canciones`], tracks: state.favorites, empty: 'Pulsa ♡ en cualquier canción para guardarla aquí.' });
   else if (v === 'local') nodes = listPage({ kind: 'Carpeta', title: 'Mi música', art: '', meta: [`${state.library.length} canciones`], tracks: state.library, empty: 'Elige la carpeta donde tienes tus MP3, FLAC, M4A, OGG o WAV.',
     extra: [el('button', { className: 'chip', textContent: 'Elegir carpeta', onclick: async () => { state.library = await window.pikafy.pickFolder(); render(); } })] });
-  else if (p) nodes = listPage({ kind: p.public !== false ? 'Lista pública' : 'Lista privada', title: p.name, desc: p.desc, art: p.cover || p.tracks.find((t) => t.art)?.art, onCover: () => editPlaylist(p),
-    meta: [who(), ` • ${p.tracks.length} canciones`], tracks: p.tracks, p, empty: 'Lista vacía. Busca canciones y añádelas con "+ Lista".',
+  else if (p) nodes = listPage({ kind: p.collab ? 'Lista colaborativa' : p.public !== false ? 'Lista pública' : 'Lista privada', title: p.name, desc: p.desc, art: p.cover || p.tracks.find((t) => t.art)?.art, onCover: () => editPlaylist(p),
+    meta: [p.collab && p.collab.owner !== state.cloud?.uid ? el('b', { textContent: p.collab.by || 'Colaborativa' }) : who(), ` • ${p.tracks.length} canciones`], tracks: p.tracks, p, empty: 'Lista vacía. Busca canciones y añádelas con "+ Lista".',
     extra: [el('button', { className: 'chip withicon', onclick: () => editPlaylist(p) }, icon('edit'), 'Nombre e información')] });
   else if (v === 'profile') nodes = profileView();
   else if (v.startsWith('user:') || v.startsWith('rlist:')) nodes = userView();
@@ -1559,7 +1572,7 @@ function importDialog() {
   const box = el('div', { className: 'importlist' });
   const ok = el('button', { className: 'primary', textContent: 'Importar', disabled: true });
   const buttons = el('div', { className: 'buttons' }, el('button', { className: 'chip', textContent: 'Cancelar', onclick: () => close() }), ok);
-  const close = modal('Importar lista', info, el('p', {}, pick, file), box, buttons);
+  const close = modal('Importar lista', info, el('p', {}, pick, file, el('button', { className: 'chip', textContent: 'Pegar código de Pikafy…', onclick: () => { close(); codeImportDialog(); } })), box, buttons);
   const refresh = () => {
     const n = lists.filter((l) => l.on).length;
     ok.disabled = !n;

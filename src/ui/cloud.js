@@ -184,9 +184,10 @@ function queueSync(now) {
 async function syncLists() {
   if (!online()) return;
   await syncLibrary();
+  await syncCollabs();
   let added = false;
   for (const p of state.playlists) if (!p.id) { p.id = crypto.randomUUID(); added = true; }
-  const pubs = state.playlists.filter((p) => p.public !== false);
+  const pubs = state.playlists.filter((p) => p.public !== false && !p.collab);
   const rows = pubs.map((p) => ({
     owner: state.cloud.uid, local_id: p.id, name: p.name, descr: p.desc || '', cover: fit(p.cover),
     // Las canciones de tu carpeta no se pueden reproducir en otros equipos.

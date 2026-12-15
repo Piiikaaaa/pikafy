@@ -1,10 +1,7 @@
 {
-  "version": "1.18.0",
+  "version": "1.19.0",
   "notes": [
-    "Editar lista con el diseño de Spotify: título y ✕ arriba, portada con botón ··· (elegir/quitar foto), nombre, descripción, botón Hacer privada/pública y Guardar blanco.",
-    "Clic derecho en listas (biblioteca, inicio y cabecera) y en canciones: Reproducir, Añadir a la cola, Editar datos, Eliminar, Crear lista, Importar lista, Hacer privada/pública, Añadir a otra lista, Fijar lista.",
-    "Cabecera de la lista con nombre y nº de canciones bien centrados.",
-    "Barra de botones sobre las canciones: reproducir, miniatura, aleatorio, ···, buscar, orden (personalizado/título/artista/fecha) y los botones + Añadir y Nombre e información.",
-    "Puedes arrastrar el borde de la biblioteca y del panel de letras/cola para hacerlos más anchos o estrechos (doble clic: tamaño original). Se recuerda el ancho."
+    "Compartir listas: clic derecho > Compartir > Copiar código. Tu amigo lo pega en Crear > Importar lista > Pegar código de Pikafy y recibe la lista (privada).",
+    "Listas colaborativas: clic derecho > Invitar a colaboradores (o el icono de persona sobre las canciones). Tus amigos ven la lista en su biblioteca, pueden añadir y quitar canciones y todo se sincroniza. Quien no es el dueño puede abandonarla. Hay que ejecutar colaborar-listas.sql una vez en Supabase (ver LEEME.txt)."
   ]
 }

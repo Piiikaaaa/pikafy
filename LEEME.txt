@@ -15,3 +15,8 @@ YouTube:
 - El vídeo se pausa al minimizar y puede mostrar anuncios.
 
 ACTUALIZAR: Ajustes (los tres puntos) > "Instalar actualizacion..." y elige el archivo .pikaupdate.
+
+LISTAS COLABORATIVAS (Pikafy 1.19)
+Para poder invitar a amigos a una lista, abre Supabase > SQL Editor, pega el contenido de
+colaborar-listas.sql y pulsa Run (una sola vez). Sin esto, "Invitar a colaboradores" avisará de que falta.
+Compartir con código no necesita nada: botón derecho en una lista > Compartir > Copiar código.
