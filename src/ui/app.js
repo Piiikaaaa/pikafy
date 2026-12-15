@@ -309,6 +309,11 @@ const setVolume = (v) => {
 /* ---------- Biblioteca, listas y perfil ---------- */
 // Iconos propios de trazo, en una cuadrícula de 24x24.
 const ICONS = {
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+  pin: '<path d="m15 4 5 5-3 1-3 3 1 4-2 2-3-5-5 5-1-1 5-5-5-3 2-2 4 1 3-3z"/>',
   compress: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   heart: '<path class="fill" d="M12 20.5S3 15 3 9a4.5 4.5 0 0 1 9-1.5A4.5 4.5 0 0 1 21 9c0 6-9 11.5-9 11.5z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -592,34 +597,163 @@ function modal(title, ...body) {
   $('#modal').onmousedown = (e) => { if (e.target.id === 'modal') close(); };
   return close;
 }
+
+/* ---------- Menú contextual (clic derecho), como en Spotify ---------- */
+function closeMenu() { document.querySelector('.ctxmenu:not(.sub)')?.remove(); }
+// items: { label, icon, hint, disabled, danger, run, sub: [items] } o '-' para una línea separadora
+function openMenu(x, y, items) {
+  closeMenu();
+  const build = (list, sub) => {
+    const menu = el('div', { className: `ctxmenu${sub ? ' sub' : ''}`, role: 'menu' });
+    for (const it of list.filter(Boolean)) {
+      if (it === '-') { menu.append(el('div', { className: 'sep' })); continue; }
+      const row = el('button', { className: `ctxitem${it.danger ? ' danger' : ''}`, disabled: !!it.disabled, role: 'menuitem' },
+        it.icon ? icon(it.icon) : el('span', { className: 'ico' }),
+        el('span', { className: 'lbl', textContent: it.label }),
+        it.hint ? el('kbd', { textContent: it.hint }) : '',
+        it.sub ? el('span', { className: 'arrow', textContent: '›' }) : '');
+      if (it.sub) {
+        const wrap = el('div', { className: 'ctxwrap' }, row, build(it.sub, true));
+        wrap.onmouseenter = () => {
+          const s = wrap.querySelector('.ctxmenu.sub'), r = wrap.getBoundingClientRect();
+          s.style.top = '-6px'; s.style.left = '100%'; s.style.right = '';
+          const w = s.offsetWidth || 240;
+          if (r.right + w > innerWidth - 8) { s.style.left = 'auto'; s.style.right = '100%'; }
+          s.style.maxHeight = `${innerHeight - 24}px`;
+        };
+        menu.append(wrap);
+      } else {
+        row.onclick = (e) => { e.stopPropagation(); closeMenu(); it.run?.(); };
+        menu.append(row);
+      }
+    }
+    return menu;
+  };
+  const menu = build(items, false);
+  menu.style.left = '0px'; menu.style.top = '0px'; menu.style.visibility = 'hidden';
+  document.body.append(menu);
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+  menu.style.visibility = '';
+  openMenu.at = performance.now();
+  return menu;
+}
+const askMenu = (e, items) => { e.preventDefault(); e.stopPropagation(); openMenu(e.clientX, e.clientY, items); };
+// Pregunta de confirmación (por ejemplo, para borrar una lista).
+function confirmDialog(title, text, okLabel, run) {
+  const close = modal(title, el('p', { textContent: text }), el('div', { className: 'buttons' },
+    el('button', { className: 'chip', textContent: 'Cancelar', onclick: () => close() }),
+    el('button', { className: 'primary save', textContent: okLabel, onclick: () => { close(); run(); } })));
+  return close;
+}
+// Añade canciones al final de la cola (si no suena nada, empieza a reproducirlas).
+function queueAdd(list, name) {
+  const tracks = list.filter(Boolean).map((t) => ({ ...t }));
+  if (!tracks.length) return toast('No hay canciones que añadir');
+  if (!current()) return playFrom(tracks, 0, { kind: 'list', name: name || 'Cola' });
+  state.queue.push(...tracks);
+  renderQueue();
+  toast(tracks.length === 1 ? 'Añadida a la cola' : `${tracks.length} canciones añadidas a la cola`);
+}
+// Las canciones de una lista que aún no están en otra.
+function addAllTo(tracks, p) {
+  const list = p ? p.tracks : state.favorites;
+  let n = 0;
+  for (const t of tracks) if (!list.some((x) => key(x) === key(t))) { list.push({ ...t, addedAt: Date.now() }); n++; }
+  if (p) p.touched = Date.now();
+  save(); render();
+  toast(n ? `${n} canciones añadidas a «${p ? p.name : 'Canciones que te gustan'}»` : 'Ya estaban todas en esa lista');
+}
+const listTargets = (skip) => [{ label: 'Canciones que te gustan', icon: 'heart', target: null }, ...state.playlists.filter((p) => p !== skip).map((p) => ({ label: p.name, icon: 'playlist', target: p }))];
+function removePlaylist(p) {
+  confirmDialog('¿Eliminar de Tu biblioteca?', `Se eliminará «${p.name}» de Tu biblioteca. Esta acción no se puede deshacer.`, 'Eliminar', () => {
+    state.playlists.splice(state.playlists.indexOf(p), 1);
+    save(); go('home'); renderLibrary();
+  });
+}
+// Menú de una lista: p = lista propia; view = 'favorites' | 'local' | 'list:N'
+function listMenu(view) {
+  const p = view.startsWith('list:') ? state.playlists[Number(view.slice(5))] : null;
+  const tracks = p ? p.tracks : view === 'favorites' ? state.favorites : view === 'local' ? state.library : [];
+  const name = p ? p.name : view === 'favorites' ? 'Canciones que te gustan' : 'Mi música';
+  const items = [
+    { label: 'Reproducir', icon: 'play', disabled: !tracks.length, run: () => playFrom(tracks, 0, { kind: 'list', name }) },
+    { label: 'Añadir a la cola', icon: 'queue', hint: 'Q', disabled: !tracks.length, run: () => queueAdd(tracks, name) },
+    '-',
+  ];
+  if (p) items.push({ label: 'Editar datos', icon: 'edit', run: () => editPlaylist(p) }, { label: 'Eliminar', icon: 'trash', run: () => removePlaylist(p) }, '-');
+  items.push({ label: 'Crear lista', icon: 'plus', run: () => editPlaylist(null) }, { label: 'Importar lista…', icon: 'download', run: () => importDialog() }, '-');
+  if (p) {
+    items.push(
+      { label: p.public !== false ? 'Hacer privada' : 'Hacer pública', icon: p.public !== false ? 'lock' : 'unlock', run: () => { p.public = p.public === false; save(); render(); toast(p.public ? 'Ahora es pública: la verán tus amigos' : 'Ahora es privada'); } },
+      { label: 'Añadir a otra lista', icon: 'playlist', disabled: !tracks.length, sub: listTargets(p).map((x) => ({ label: x.label, icon: x.icon, run: () => addAllTo(tracks, x.target) })) },
+      { label: p.pinned ? 'Dejar de fijar' : 'Fijar lista', icon: 'pin', run: () => { p.pinned = !p.pinned; save(); renderLibrary(); } },
+    );
+  } else items.push({ label: 'Añadir a una lista', icon: 'playlist', disabled: !tracks.length, sub: listTargets(null).filter((x) => x.target || view !== 'favorites').map((x) => ({ label: x.label, icon: x.icon, run: () => addAllTo(tracks, x.target) })) });
+  return items;
+}
+// Menú de una canción.
+function trackMenu(t, list, i, playlist) {
+  const has = (p) => (p ? p.tracks : state.favorites).some((x) => key(x) === key(t));
+  const ctx = playlist ? { kind: 'list', name: playlist.name } : undefined;
+  return [
+    { label: 'Reproducir', icon: 'play', run: () => playFrom(list, i, ctx) },
+    { label: 'Añadir a la cola', icon: 'queue', hint: 'Q', run: () => queueAdd([t]) },
+    '-',
+    { label: 'Añadir a una lista', icon: 'playlist', sub: listTargets(null).map((x) => ({ label: x.label, icon: x.icon, hint: has(x.target) ? '✓' : '', run: () => { toggleIn(t, x.target); render(); renderLibrary(); } })) },
+    playlist ? { label: 'Quitar de esta lista', icon: 'trash', run: () => { const j = playlist.tracks.indexOf(t); if (j >= 0) playlist.tracks.splice(j, 1); save(); render(); } } : null,
+    t.artist ? '-' : null,
+    t.artist ? { label: 'Ver artista', icon: 'user', run: () => searchFor(t.artist) } : null,
+  ];
+}
+
 function picker(draft, field, round) {
   const pic = el('button', { type: 'button', className: `picture${round ? ' round' : ''}`, title: 'Elegir imagen', onclick: () => pickImage((url) => { draft[field] = url; paint(); }) });
   const paint = () => pic.replaceChildren(cover(draft[field], round ? 'user' : 'note'), el('span', { className: 'cap', textContent: 'Elegir foto' }));
   paint();
   return pic;
 }
+// Ventana de edición al estilo Spotify: título y ✕ arriba a la derecha.
+function sheet(title, ...body) {
+  const close = () => { $('#modal').hidden = true; $('#modal').replaceChildren(); document.removeEventListener('keydown', esc, true); };
+  const esc = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc, true);
+  $('#modal').replaceChildren(el('div', { className: 'dialog sheet' },
+    el('div', { className: 'sheethead' }, el('h2', { textContent: title }), el('button', { className: 'iconbtn closex', title: 'Cerrar', onclick: close }, '✕')), ...body));
+  $('#modal').hidden = false;
+  $('#modal').onmousedown = (e) => { if (e.target.id === 'modal') close(); };
+  return close;
+}
 function editPlaylist(p) {
-  const draft = { cover: p?.cover || '' };
+  const draft = { cover: p?.cover || '', public: p ? p.public !== false : true };
   const name = el('input', { value: p?.name || '', placeholder: 'Mi lista', maxLength: 80 });
   const desc = el('textarea', { rows: 4, maxLength: 300, placeholder: 'Añade una descripción opcional', value: p?.desc || '' });
-  const pub = el('input', { type: 'checkbox', checked: p ? p.public !== false : true });
-  const buttons = el('div', { className: 'buttons' });
-  const close = modal(p ? 'Editar lista' : 'Crear lista',
-    el('div', { className: 'grid' }, picker(draft, 'cover'), el('div', { className: 'fields' }, name, desc, el('label', { className: 'check' }, pub, 'Lista pública (la verán tus amigos)'))),
-    buttons);
-  if (p) buttons.append(el('button', { className: 'chip danger', textContent: 'Borrar lista', onclick() {
-    if (this.textContent !== '¿Seguro?') { this.textContent = '¿Seguro?'; return; }
-    state.playlists.splice(state.playlists.indexOf(p), 1);
-    save(); close(); go('home');
-  } }));
-  buttons.append(el('button', { className: 'chip', textContent: 'Cancelar', onclick: close }), el('button', { className: 'primary', textContent: 'Guardar', onclick: () => {
+  const pic = el('div', { className: 'picture editcover' });
+  const dots = el('button', { type: 'button', className: 'dots', title: 'Más opciones', onclick: (e) => {
+    e.stopPropagation();
+    const r = dots.getBoundingClientRect();
+    openMenu(r.left, r.bottom + 4, [
+      { label: 'Elegir foto', icon: 'edit', run: () => pickImage((url) => { draft.cover = url; paint(); }) },
+      draft.cover ? { label: 'Quitar foto', icon: 'trash', run: () => { draft.cover = ''; paint(); } } : null]);
+  } }, '···');
+  const paint = () => pic.replaceChildren(cover(draft.cover, 'note'), el('button', { type: 'button', className: 'choose', onclick: () => pickImage((url) => { draft.cover = url; paint(); }) }, el('span', { textContent: 'Elige una foto' })), dots);
+  paint();
+  const priv = el('button', { type: 'button', className: 'outline', onclick: () => { draft.public = !draft.public; paintPriv(); } });
+  const paintPriv = () => priv.replaceChildren(icon(draft.public ? 'lock' : 'unlock'), el('span', { textContent: draft.public ? 'Hacer privada' : 'Hacer pública' }));
+  paintPriv();
+  const done = () => {
     const title = name.value.trim();
     if (!title) return name.focus();
-    const data = { name: title, desc: desc.value.trim(), cover: draft.cover, public: pub.checked };
+    const data = { name: title, desc: desc.value.trim(), cover: draft.cover, public: draft.public };
     if (p) Object.assign(p, data); else { p = { ...data, id: crypto.randomUUID(), tracks: [] }; state.playlists.push(p); }
     save(); close();
     go(`list:${state.playlists.indexOf(p)}`);
-  } }));
+  };
+  const close = sheet(p ? 'Editar información' : 'Crear lista',
+    el('div', { className: 'sheetgrid' }, pic, name, desc,
+      el('div', { className: 'sheetfoot' }, priv, el('button', { className: 'primary save', textContent: 'Guardar', onclick: done }))),
+    el('p', { className: 'legal', textContent: p ? 'La imagen que elijas se guarda en tu cuenta y la verán tus amigos si la lista es pública. Asegúrate de tener derecho a usarla.' : 'Podrás cambiar el nombre, la imagen y la privacidad cuando quieras.' }));
   name.focus();
 }
 function editProfile() {
@@ -650,14 +784,14 @@ function trackRow(t, list, i, playlist, ctx) {
   const add = el('button', { className: 'addbtn rowadd', onclick: (e) => { e.stopPropagation(); openAddMenu(t, add); } });
   paintAddBtn(add, t);
   const play = () => playFrom(list, i, ctx);
-  const row = el('div', { className: `row${playing ? ' playing' : ''}`, ondblclick: play },
+  const row = el('div', { className: `row${playing ? ' playing' : ''}`, ondblclick: play, oncontextmenu: (e) => askMenu(e, trackMenu(t, list, i, playlist)) },
     el('button', { className: 'num', title: 'Reproducir', onclick: play }, el('span', { className: 'n', textContent: String(i + 1) }), icon('play')),
     art,
     el('button', { className: 'text', onclick: play }, el('strong', { textContent: t.title }), el('span', { textContent: t.artist })),
     el('span', { className: 'tag', textContent: NAMES[t.source] }),
     el('span', { className: 'date', textContent: when(t.addedAt) }),
     add,
-    playlist ? el('button', { className: 'rm', title: 'Quitar de esta lista', onclick: () => { playlist.tracks.splice(i, 1); save(); renderContent(); } }, '✕') : el('span'));
+    playlist ? el('button', { className: 'rm', title: 'Quitar de esta lista', onclick: () => { const j = playlist.tracks.indexOf(t); if (j >= 0) playlist.tracks.splice(j, 1); save(); renderContent(); } }, '✕') : el('span'));
   return row;
 }
 const rows = (list, playlist, ctx) => list.map((t, i) => trackRow(t, list, i, playlist, ctx));
@@ -702,34 +836,87 @@ function pageHeader(o) {
 }
 // "Tú • N canciones" con tu foto pequeña, como en Spotify.
 const who = () => el('span', { className: 'who' }, el('span', { className: 'mini' }, online() && state.avatar ? el('img', { src: state.avatar, alt: '' }) : icon('user')), el('b', { textContent: owner() }));
+const SORTS = { custom: 'Orden personalizado', title: 'Título', artist: 'Artista', added: 'Fecha de adición' };
+function sorted(list, how) {
+  if (how === 'title') return [...list].sort((a, b) => a.title.localeCompare(b.title));
+  if (how === 'artist') return [...list].sort((a, b) => (a.artist || '').localeCompare(b.artist || ''));
+  if (how === 'added') return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  return list;
+}
+// Diálogo para buscar canciones y añadirlas a una lista.
+function addSongsDialog(p) {
+  const box = el('input', { placeholder: 'Busca canciones o artistas', maxLength: 100 });
+  const out = el('div', { className: 'addresults' }, note('Escribe para buscar.'));
+  let seq = 0;
+  const paint = (tracks) => out.replaceChildren(...(tracks.length ? tracks : [note('Sin resultados.')]).map((t) => {
+    if (t.tagName) return t;
+    const b = el('button', { className: 'addrow' }, t.art ? el('img', { src: thumb(t.art), alt: '' }) : el('div', { className: 'noimg' }), el('div', { className: 'text' }, el('strong', { textContent: t.title }), el('span', { textContent: t.artist })), el('span', { className: 'chip' }));
+    const mark = () => { b.lastChild.textContent = p.tracks.some((x) => key(x) === key(t)) ? 'Añadida ✓' : 'Añadir'; };
+    mark();
+    b.onclick = () => { toggleIn(t, p); mark(); renderLibrary(); };
+    return b;
+  }));
+  let timer;
+  box.oninput = () => {
+    clearTimeout(timer);
+    const q = box.value.trim();
+    if (!q) return out.replaceChildren(note('Escribe para buscar.'));
+    timer = setTimeout(async () => {
+      const mine = ++seq, low = q.toLowerCase();
+      const local = [...state.favorites, ...state.library, ...state.playlists.flatMap((x) => x.tracks)].filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(low));
+      const seen = new Set(), uniq = (l) => l.filter((t) => !seen.has(key(t)) && seen.add(key(t)));
+      paint(uniq(local).slice(0, 20));
+      try { const r = await searchYouTube(q); if (mine === seq) paint(uniq([...local, ...(r.tracks || r)]).slice(0, 30)); } catch { /* sin conexión: se quedan las locales */ }
+    }, 350);
+  };
+  const close = sheet('Añadir canciones', box, out, el('div', { className: 'sheetfoot' }, el('span'), el('button', { className: 'primary save', textContent: 'Listo', onclick: () => { close(); renderContent(); } })));
+  box.focus();
+}
 function listPage(o) {
-  const actions = el('div', { className: 'actions' },
-    el('button', { className: 'bigplay', title: 'Reproducir', onclick: () => (o.tracks.length ? playFrom(o.tracks, 0, { kind: 'list', name: o.title }) : toast('La lista está vacía')) }, icon('play')),
+  const view = state.view;
+  const menuable = view === 'favorites' || view === 'local' || view.startsWith('list:');
+  const sortKey = state.listSort?.[view] || 'custom';
+  const shownTracks = sorted(o.tracks, sortKey);
+  const ctx = { kind: 'list', name: o.title };
+  const thumbArt = o.art || o.tracks.find((t) => t.art)?.art;
+  const more = el('button', { className: 'iconbtn', title: 'Más opciones', onclick: () => { const r = more.getBoundingClientRect(); openMenu(r.left, r.bottom + 4, listMenu(view)); } }, icon('more'));
+  const actions = el('div', { className: 'actions toolbar' },
+    el('button', { className: 'bigplay', title: 'Reproducir', onclick: () => (shownTracks.length ? playFrom(shownTracks, 0, ctx) : toast('La lista está vacía')) }, icon('play')),
+    ...(thumbArt ? [el('button', { className: 'minicover', title: o.title, onclick: () => (o.onCover ? o.onCover() : null) }, cover(thumbArt, 'note'))] : []),
     el('button', { className: 'iconbtn', title: 'Aleatorio', onclick: () => {
-      if (!o.tracks.length) return toast('La lista está vacía');
+      if (!shownTracks.length) return toast('La lista está vacía');
       state.shuffle = true;
       $('#shuffle').classList.add('on');
-      playFrom(o.tracks, Math.floor(Math.random() * o.tracks.length), { kind: 'list', name: o.title });
+      playFrom(shownTracks, Math.floor(Math.random() * shownTracks.length), ctx);
     } }, icon('shuffle')),
+    ...(menuable ? [more] : []));
+  const second = el('div', { className: 'actions2' },
+    ...(o.p ? [el('button', { className: 'chip withicon', onclick: () => addSongsDialog(o.p) }, icon('plus'), 'Añadir')] : []),
     ...(o.extra || []));
-  if (!o.tracks.length) return [pageHeader(o), actions, note(o.empty)];
+  if (!o.tracks.length) return [pageHeader(o), actions, second, note(o.empty)];
   // Buscador dentro de la lista.
-  const body = el('div', { className: 'tbody' }, ...rows(o.tracks, o.p, { kind: 'list', name: o.title }));
+  const body = el('div', { className: 'tbody' });
   const box = el('input', { className: 'listsearch', placeholder: 'Buscar en la lista', hidden: true });
-  const sb = el('button', { className: 'iconbtn', title: 'Buscar en la lista', onclick: () => { box.hidden = !box.hidden; if (!box.hidden) box.focus(); else { box.value = ''; box.oninput(); } } }, icon('search'));
-  box.oninput = () => {
+  const paintRows = () => {
     const q = box.value.trim().toLowerCase();
-    const shown = o.tracks.map((t, i) => [t, i]).filter(([t]) => !q || `${t.title} ${t.artist}`.toLowerCase().includes(q));
-    body.replaceChildren(...shown.map(([t, i]) => trackRow(t, o.tracks, i, o.p, { kind: 'list', name: o.title })));
+    const shown = shownTracks.map((t, i) => [t, i]).filter(([t]) => !q || `${t.title} ${t.artist}`.toLowerCase().includes(q));
+    body.replaceChildren(...shown.map(([t, i]) => trackRow(t, shownTracks, i, o.p, ctx)));
   };
-  actions.append(el('span', { className: 'grow' }), box, sb);
+  box.oninput = paintRows;
+  paintRows();
+  const sb = el('button', { className: 'iconbtn', title: 'Buscar en la lista', onclick: () => { box.hidden = !box.hidden; if (!box.hidden) box.focus(); else { box.value = ''; paintRows(); } } }, icon('search'));
+  const sortBtn = el('button', { className: 'listsort', onclick: () => {
+    const r = sortBtn.getBoundingClientRect();
+    openMenu(r.right - 220, r.bottom + 4, Object.entries(SORTS).map(([k, label]) => ({ label: `${k === sortKey ? '✓ ' : ''}${label}`, run: () => { state.listSort = { ...(state.listSort || {}), [view]: k }; renderContent(); } })));
+  } }, el('span', { textContent: SORTS[sortKey] }), icon('sort'));
+  actions.append(el('span', { className: 'grow' }), box, sb, sortBtn);
   const head = el('div', { className: 'thead' }, el('span', { textContent: '#' }), el('span'), el('span', { textContent: 'Título' }), el('span', { textContent: 'Origen' }), el('span', { textContent: 'Fecha en la que se añadió' }), el('span'), el('span'));
-  return [pageHeader(o), actions, head, body];
+  return [pageHeader(o), actions, second, head, body];
 }
 const libItems = () => [
   { view: 'favorites', title: 'Canciones que te gustan', sub: `Lista • ${state.favorites.length} canciones`, node: el('div', { className: 'cover liked' }, icon('heart')) },
   { view: 'local', title: 'Mi música', sub: `Carpeta • ${state.library.length} canciones`, art: '' },
-  ...state.playlists.map((p, i) => ({ view: `list:${i}`, title: p.name, sub: `Lista • ${owner()}`, art: p.cover || p.tracks.find((t) => t.art)?.art })),
+  ...state.playlists.map((p, i) => ({ view: `list:${i}`, title: p.name, sub: `${p.pinned ? '📌 ' : ''}Lista • ${owner()}`, art: p.cover || p.tracks.find((t) => t.art)?.art })),
 ];
 function renderLibrary() {
   let items;
@@ -737,7 +924,7 @@ function renderLibrary() {
   else {
     const [fav, local, ...lists] = libItems();
     const order = lists.map((o, i) => ({ o, p: state.playlists[i] }));
-    order.sort(state.libSort === 'alpha' ? (x, y) => x.o.title.localeCompare(y.o.title) : (x, y) => (y.p.touched || 0) - (x.p.touched || 0));
+    order.sort((x, y) => (!!y.p.pinned - !!x.p.pinned) || (state.libSort === 'alpha' ? x.o.title.localeCompare(y.o.title) : (y.p.touched || 0) - (x.p.touched || 0)));
     items = [fav, local, ...order.map((x) => x.o)];
   }
   const q = state.libQuery.trim().toLowerCase();
@@ -749,7 +936,7 @@ function renderLibrary() {
     const b = el('button', { className: `libitem${o.view && state.view === o.view ? ' on' : ''}`, onclick: o.open || (() => go(o.view)) }, o.node || cover(o.art, o.round ? 'user' : 'note'),
       el('div', {}, el('strong', { textContent: o.title }), el('span', { textContent: o.sub })));
     if (o.round) b.firstChild.classList.add('roundcover');
-    if (o.view) b.dataset.view = o.view;
+    if (o.view) { b.dataset.view = o.view; if (/^(list:\d+|favorites|local)$/.test(o.view)) b.oncontextmenu = (e) => askMenu(e, listMenu(o.view)); }
     return b;
   }));
 }
@@ -759,7 +946,7 @@ function homeView() {
   const chips = el('div', { className: 'homechips' }, ...[['all', 'Todo'], ['music', 'Música'], ['radio', 'Radio']].map(([id, name]) =>
     el('button', { className: `chip${tab === id ? ' on' : ''}`, textContent: name, onclick: () => { state.homeTab = id; state.expanded = ''; renderContent(); } })));
   const nodes = [chips];
-  if (tab === 'all') nodes.push(el('div', { className: 'tiles' }, ...libItems().slice(0, 8).map((o) => el('button', { className: 'tile', onclick: () => go(o.view) }, o.node || cover(o.art), el('span', { textContent: o.title })))));
+  if (tab === 'all') nodes.push(el('div', { className: 'tiles' }, ...libItems().slice(0, 8).map((o) => el('button', { className: 'tile', onclick: () => go(o.view), oncontextmenu: (e) => askMenu(e, listMenu(o.view)) }, o.node || cover(o.art), el('span', { textContent: o.title })))));
   const section = (id, title, list) => {
     const open = state.expanded === id;
     nodes.push(el('div', { className: 'sechead' }, el('h3', { textContent: title }), list.length > 6 ? el('button', { className: 'linklike all', textContent: open ? 'Mostrar menos' : 'Mostrar todos', onclick: () => { state.expanded = open ? '' : id; renderContent(); } }) : el('span')),
@@ -867,7 +1054,7 @@ function renderContent() {
     extra: [el('button', { className: 'chip', textContent: 'Elegir carpeta', onclick: async () => { state.library = await window.pikafy.pickFolder(); render(); } })] });
   else if (p) nodes = listPage({ kind: p.public !== false ? 'Lista pública' : 'Lista privada', title: p.name, desc: p.desc, art: p.cover || p.tracks.find((t) => t.art)?.art, onCover: () => editPlaylist(p),
     meta: [who(), ` • ${p.tracks.length} canciones`], tracks: p.tracks, p, empty: 'Lista vacía. Busca canciones y añádelas con "+ Lista".',
-    extra: [el('button', { className: 'chip', textContent: 'Nombre e información', onclick: () => editPlaylist(p) })] });
+    extra: [el('button', { className: 'chip withicon', onclick: () => editPlaylist(p) }, icon('edit'), 'Nombre e información')] });
   else if (v === 'profile') nodes = profileView();
   else if (v.startsWith('user:') || v.startsWith('rlist:')) nodes = userView();
   else if (v === 'queue') nodes = [el('h2', { className: 'ptitle', textContent: 'Cola' }), ...(state.queue.length ? rows(state.queue) : [note('La cola está vacía.')])];
@@ -945,6 +1132,7 @@ $('#avatar').onclick = (e) => {
   $('#menu').hidden = !$('#menu').hidden;
 };
 document.addEventListener('click', (e) => {
+  if (!e.target.closest('.ctxmenu') && performance.now() - (openMenu.at || 0) > 80) closeMenu();
   $('#menu').hidden = true;
   $('#createMenu').hidden = true;
   if (!e.target.closest('#addMenu')) closeAddMenu();
@@ -1018,8 +1206,9 @@ window.pikafy.onControl((action) => {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt', 'saver']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt', 'saver', 'libW', 'sideW']) if (data[k] !== undefined) state[k] = data[k];
   document.body.classList.toggle('saver', !!state.saver);
+  applyWidths();
   setVolume(state.volume);
   const gone = purgeAudius();
   if (gone) { window.pikafy.save(state); setTimeout(() => toast(`Audius ya no está en la app: se quitaron ${gone} canciones guardadas de ahí.`), 1500); }
@@ -1399,3 +1588,36 @@ function importDialog() {
     toast('Lista importada. Es privada: puedes hacerla pública al editarla.');
   };
 }
+
+/* ---------- Menús al hacer clic derecho y paneles redimensionables ---------- */
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+addEventListener('resize', closeMenu);
+addEventListener('blur', closeMenu);
+// Clic derecho en la cabecera de una lista: el mismo menú que en la biblioteca.
+$('#content').addEventListener('contextmenu', (e) => {
+  if (e.defaultPrevented || e.target.closest('input, textarea')) return;
+  const v = state.view;
+  if (v === 'favorites' || v === 'local' || (v.startsWith('list:') && state.playlists[Number(v.slice(5))])) askMenu(e, listMenu(v));
+});
+const WIDTHS = { lib: { var: '--libw', min: 220, max: 480, def: 300, key: 'libW' }, side: { var: '--sidew', min: 280, max: 620, def: 356, key: 'sideW' } };
+function applyWidths() {
+  for (const w of Object.values(WIDTHS)) document.body.style.setProperty(w.var, `${Math.min(w.max, Math.max(w.min, state[w.key] || w.def))}px`);
+}
+function setupResizers() {
+  for (const [name, w] of Object.entries(WIDTHS)) {
+    const h = el('div', { id: `${name}Resize`, className: 'resizer', role: 'separator', title: 'Arrastra para cambiar el ancho (doble clic: restablecer)' });
+    document.body.append(h);
+    const widthAt = (x) => (name === 'lib' ? x - 8 : innerWidth - 8 - x);
+    h.onpointerdown = (e) => { h.setPointerCapture(e.pointerId); document.body.classList.add('resizing'); e.preventDefault(); };
+    h.onpointermove = (e) => {
+      if (!h.hasPointerCapture(e.pointerId)) return;
+      state[w.key] = Math.round(Math.min(w.max, Math.max(w.min, widthAt(e.clientX))));
+      applyWidths();
+    };
+    const end = (e) => { if (h.hasPointerCapture(e.pointerId)) h.releasePointerCapture(e.pointerId); document.body.classList.remove('resizing'); save(); };
+    h.onpointerup = end; h.onpointercancel = end;
+    h.ondblclick = () => { state[w.key] = w.def; applyWidths(); save(); };
+  }
+}
+setupResizers();
+applyWidths();
