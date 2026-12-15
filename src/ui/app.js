@@ -716,6 +716,52 @@ function listMenu(view) {
   return items;
 }
 const shareableCount = (tracks) => tracks.filter((t) => t.source !== 'local').length;
+
+/* ---------- Cambiar el enlace o la canción de una pista mal cargada ---------- */
+function swapTrack(old, nw) {
+  const oldKey = key(old), newKey = `youtube:${nw.id}`;
+  const was = current() && key(current()) === oldKey;
+  const fix = (list) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (key(list[i]) !== oldKey) continue;
+      if (list.some((x, j) => j !== i && key(x) === newKey)) { list.splice(i, 1); if (list === state.queue && state.index >= i) state.index--; continue; }
+      const { pending, by, ...rest } = list[i];
+      list[i] = { ...rest, ...(by ? { by } : {}), source: 'youtube', id: nw.id, title: nw.title, artist: nw.artist, art: nw.art };
+    }
+  };
+  [state.favorites, state.recent, state.queue, ...state.playlists.map((p) => p.tracks)].forEach(fix);
+  state.playlists.forEach((p) => { if (p.tracks.some((t) => key(t) === newKey)) p.touched = Date.now(); });
+  save(); render(); renderQueue();
+  if (was) start();
+}
+function swapDialog(t) {
+  const link = el('input', { placeholder: 'Pega un enlace de YouTube o el ID del vídeo', maxLength: 200 });
+  const q = el('input', { value: `${t.artist} ${t.title}`.trim().slice(0, 100), placeholder: 'Busca otra versión', maxLength: 100 });
+  const out = el('div', { className: 'addresults' }, note('Pulsa Buscar para ver otras versiones.'));
+  const done = (nw) => { close(); swapTrack(t, nw); toast('Canción cambiada en todas tus listas'); };
+  const useLink = () => {
+    const raw = link.value.trim(), id = youtubeId(raw) || (/^[\w-]{11}$/.test(raw) ? raw : '');
+    if (!id || !/^[\w-]{11}$/.test(id)) return toast('Ese enlace de YouTube no es válido');
+    done({ id, title: t.title, artist: t.artist, art: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` });
+  };
+  const doSearch = async () => {
+    const text = q.value.trim();
+    if (!text) return;
+    out.replaceChildren(note('Buscando…'));
+    try {
+      const res = (await searchYouTube(text)).filter((x) => /^[\w-]{11}$/.test(x.id)).slice(0, 15);
+      out.replaceChildren(...(res.length ? res.map((x) => el('button', { className: 'addrow', onclick: () => done({ id: x.id, title: x.title, artist: x.artist, art: x.art || `https://i.ytimg.com/vi/${x.id}/mqdefault.jpg` }) },
+        x.art ? el('img', { src: thumb(x.art), alt: '' }) : el('div', { className: 'noimg' }), el('div', { className: 'text' }, el('strong', { textContent: x.title }), el('span', { textContent: x.artist })), el('span', { className: 'chip', textContent: 'Usar' }))) : [note('Sin resultados.')]));
+    } catch (e) { out.replaceChildren(note(e.message)); }
+  };
+  link.onkeydown = (e) => { if (e.key === 'Enter') useLink(); };
+  q.onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };
+  const close = sheet('Cambiar canción',
+    el('div', { className: 'swaphead' }, t.art ? el('img', { src: thumb(t.art), alt: '' }) : el('div', { className: 'noimg' }), el('div', { className: 'text' }, el('strong', { textContent: t.title }), el('span', { textContent: t.artist }), el('small', { textContent: t.pending ? 'Aún sin buscar en YouTube' : `youtube.com/watch?v=${t.id}` }))),
+    el('div', { className: 'swapsec' }, el('h3', { textContent: 'Usar otro enlace' }), el('div', { className: 'swapform' }, link, el('button', { className: 'chip', textContent: 'Usar enlace', onclick: useLink }))),
+    el('div', { className: 'swapsec' }, el('h3', { textContent: 'Buscar otra versión' }), el('div', { className: 'swapform' }, q, el('button', { className: 'chip', textContent: 'Buscar', onclick: doSearch })), out));
+  link.focus();
+}
 // Menú de una canción.
 function trackMenu(t, list, i, playlist) {
   const has = (p) => (p ? p.tracks : state.favorites).some((x) => key(x) === key(t));
@@ -726,6 +772,7 @@ function trackMenu(t, list, i, playlist) {
     '-',
     { label: 'Añadir a una lista', icon: 'playlist', sub: listTargets(null).map((x) => ({ label: x.label, icon: x.icon, hint: has(x.target) ? '✓' : '', run: () => { toggleIn(t, x.target); render(); renderLibrary(); } })) },
     playlist ? { label: 'Quitar de esta lista', icon: 'trash', run: () => { const j = playlist.tracks.indexOf(t); if (j >= 0) playlist.tracks.splice(j, 1); save(); render(); } } : null,
+    t.source === 'youtube' ? { label: 'Cambiar canción o enlace…', icon: 'edit', run: () => swapDialog(t) } : null,
     t.artist ? '-' : null,
     t.artist ? { label: 'Ver artista', icon: 'user', run: () => searchFor(t.artist) } : null,
   ];

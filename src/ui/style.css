@@ -502,3 +502,24 @@ body.resizing iframe { pointer-events: none; }
 .jamperson .mini { width: 32px; height: 32px; }
 .jamleave { justify-self: center; padding: 8px 18px; border: 1px solid #ff7b7b88; border-radius: 20px; color: #ff9a9a; font-weight: 700; font-size: 13px; }
 .jamleave:hover { background: #ff7b7b1f; border-color: #ff7b7b; }
+
+/* Títulos completos en las listas; con poco ancho se ocultan Origen y Fecha */
+#content { container-type: inline-size; }
+.row .text strong, .row .text span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.row .text strong { line-height: 1.25; }
+@container (max-width: 860px) {
+  .row, .thead { grid-template-columns: 32px 44px minmax(0, 1fr) 190px 36px 28px; }
+  .row .tag, .thead span:nth-child(4) { display: none; }
+}
+@container (max-width: 640px) {
+  .row, .thead { grid-template-columns: 32px 44px minmax(0, 1fr) 36px 28px; }
+  .row .date, .thead span:nth-child(5) { display: none; }
+}
+.swaphead { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: #1f1f1f; }
+.swaphead img, .swaphead .noimg { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; background: #333; }
+.swaphead small { display: block; color: #b3b3b3; word-break: break-all; user-select: text; }
+.swapform { display: flex; gap: 8px; }
+.swapform input { flex: 1; height: 38px; padding: 0 12px !important; border-radius: 4px; background: #3e3e3e; }
+.swapform .chip { padding: 0 16px; }
+.swapsec { display: grid; gap: 8px; }
+.swapsec h3 { font-size: 14px; font-weight: 800; }

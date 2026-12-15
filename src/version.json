@@ -1,6 +1,7 @@
 {
-  "version": "1.20.1",
+  "version": "1.21.0",
   "notes": [
-    "Ventana de la Jam rediseñada: más limpia y ordenada, con tarjetas para iniciar o unirte con código, código grande con botón Copiar y lista de participantes."
+    "Los títulos de las canciones se ven completos en las listas (se parten en dos líneas si hace falta). Con poco ancho se ocultan Origen y Fecha.",
+    "Canción mal cargada: clic derecho en la canción > Cambiar canción o enlace…. Pega otro enlace de YouTube o busca otra versión; se cambia en todas tus listas, favoritos y cola."
   ]
 }
