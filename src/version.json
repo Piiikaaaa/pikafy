@@ -1,7 +1,6 @@
 {
-  "version": "1.20.0",
+  "version": "1.20.1",
   "notes": [
-    "Modo Jam: cola compartida con amigos. Botón de personas junto a la cola > Iniciar una Jam. Tus amigos se unen con el código, añaden canciones (se ve quién añadió cada una) y oyen lo mismo a la vez. El anfitrión controla la reproducción, puede quitar gente y cerrar la Jam. Hay que ejecutar jam.sql una vez en Supabase (ver LEEME.txt).",
-    "Arreglado: el submenú de Compartir (y otros submenús) se quedaba escondido bajo el menú."
+    "Ventana de la Jam rediseñada: más limpia y ordenada, con tarjetas para iniciar o unirte con código, código grande con botón Copiar y lista de participantes."
   ]
 }

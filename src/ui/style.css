@@ -476,9 +476,29 @@ body.resizing iframe { pointer-events: none; }
 .jambanner .icon { width: 18px; height: 18px; color: var(--accent); }
 .jambanner small { margin-left: auto; color: #b3b3b3; font-weight: 500; }
 #jamBtn.on { color: var(--accent); }
-.jambody { display: grid; gap: 12px; }
-.jambody h4 { margin-top: 4px; }
-.jamcode { width: 130px !important; height: 36px; padding: 0 12px !important; letter-spacing: 3px; font-weight: 800; text-align: center; border-radius: 4px; background: #3e3e3e; }
-.jamcodebox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 8px; background: #1f1f1f; }
-.jamcodebig { font-size: 30px; font-weight: 800; letter-spacing: 6px; color: var(--accent); user-select: text; }
-.jambody .primary.save { justify-self: start; }
+.jambody { display: grid; gap: 14px; }
+.jamhero { display: grid; justify-items: center; gap: 12px; padding: 4px 8px 6px; text-align: center; }
+.jamhero p { max-width: 340px; color: #b3b3b3; }
+.jamicon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 25%, #282828); color: var(--accent); }
+.jamicon .icon { width: 28px; height: 28px; }
+.jamcard { display: grid; gap: 8px; padding: 16px; border-radius: 10px; background: #1f1f1f; }
+.jamcard h3 { margin: 0; font-size: 15px; font-weight: 800; }
+.jamcard p { margin: 0; font-size: 13px; color: #b3b3b3; }
+.jamcard .primary.save { justify-self: stretch; margin-top: 4px; padding: 11px 24px; }
+.jamor { display: flex; align-items: center; gap: 12px; color: #7a7a7a; font-size: 12px; text-transform: uppercase; }
+.jamor::before, .jamor::after { content: ''; flex: 1; height: 1px; background: #ffffff1f; }
+.jamjoin { display: flex; gap: 10px; margin-top: 4px; }
+.jamjoin .jamcode { flex: 1; width: auto !important; height: 42px; font-size: 18px; letter-spacing: 6px; text-indent: 6px; }
+.jamjoin .primary.save { margin: 0; padding: 0 26px; }
+.jamcode { padding: 0 12px !important; font-weight: 800; text-align: center; border-radius: 6px; background: #3e3e3e; border: 1px solid transparent; }
+.jamcode:focus { outline: none; border-color: var(--accent); }
+.jamlead { color: #b3b3b3; font-size: 13px; }
+.jamcodebox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, #1f1f1f); }
+.jamcodebox small { display: block; color: #b3b3b3; font-size: 12px; }
+.jamcodebig { font-size: 32px; font-weight: 800; letter-spacing: 7px; color: var(--accent); user-select: text; }
+.jampeople { display: grid; gap: 2px; max-height: 40vh; overflow-y: auto; }
+.jamperson { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-radius: 6px; }
+.jamperson strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jamperson .mini { width: 32px; height: 32px; }
+.jamleave { justify-self: center; padding: 8px 18px; border: 1px solid #ff7b7b88; border-radius: 20px; color: #ff9a9a; font-weight: 700; font-size: 13px; }
+.jamleave:hover { background: #ff7b7b1f; border-color: #ff7b7b; }

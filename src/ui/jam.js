@@ -173,28 +173,31 @@ async function jamAddTracks(tracks) {
 
 function jamDialog() {
   const body = el('div', { className: 'jambody' });
-  const close = sheet('Jam', body, el('div', { className: 'sheetfoot' }, el('span'), el('button', { className: 'primary save', textContent: 'Listo', onclick: () => close() })));
-  const person = (m, kick) => el('div', { className: 'addrow' }, el('div', { className: 'mini' }, cover(m.avatar || profileCache.get(m.id)?.avatar, 'user')), el('div', { className: 'text' }, el('strong', { textContent: m.name })), ...(kick ? [el('button', { className: 'chip', textContent: 'Quitar', onclick: () => jamKick(m) })] : []));
+  const close = sheet('Jam', body);
+  const person = (m, kick) => el('div', { className: 'jamperson' }, el('div', { className: 'mini' }, cover(m.avatar || profileCache.get(m.id)?.avatar, 'user')), el('strong', { textContent: m.name }), ...(kick ? [el('button', { className: 'chip', textContent: 'Quitar', onclick: () => jamKick(m) })] : []));
   const paint = () => {
     if ($('#modal').hidden || !body.isConnected) { jam.paint = null; return; }
     if (!jam.role) {
-      const code = el('input', { placeholder: 'CÓDIGO', maxLength: 6, className: 'jamcode', autocomplete: 'off' });
-      body.replaceChildren(
-        el('p', { textContent: 'Escucha música con tus amigos: una cola compartida donde todos añaden canciones y todos oyen lo mismo a la vez. Solo pueden unirse amigos (los que sigues o te siguen).' }),
-        el('button', { className: 'primary save', textContent: 'Iniciar una Jam', onclick: async () => { await jamStart(); paint(); } }),
-        el('p', { className: 'qnote', textContent: '¿Te han pasado un código?' }),
-        el('div', { className: 'sheetfoot' }, code, el('button', { className: 'chip', textContent: 'Unirme', onclick: async () => { await jamJoin(code.value); paint(); } })));
+      const code = el('input', { placeholder: 'ABC123', maxLength: 6, className: 'jamcode', autocomplete: 'off', spellcheck: false });
+      const join = async () => { if (code.value.length < 6) return code.focus(); await jamJoin(code.value); paint(); };
       code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+      code.onkeydown = (e) => { if (e.key === 'Enter') join(); };
+      body.replaceChildren(
+        el('div', { className: 'jamhero' }, el('div', { className: 'jamicon' }, icon('jam')), el('p', { textContent: 'Una cola compartida donde todos añaden canciones y todos escucháis lo mismo a la vez.' })),
+        el('div', { className: 'jamcard' }, el('h3', { textContent: 'Iniciar una Jam' }), el('p', { textContent: 'Tú controlas la reproducción y recibes un código para tus amigos.' }),
+          el('button', { className: 'primary save', textContent: 'Iniciar una Jam', onclick: async () => { await jamStart(); paint(); } })),
+        el('div', { className: 'jamor' }, el('span', { textContent: 'o' })),
+        el('div', { className: 'jamcard' }, el('h3', { textContent: 'Unirme con un código' }), el('p', { textContent: 'Solo puedes unirte a la Jam de un amigo.' }),
+          el('div', { className: 'jamjoin' }, code, el('button', { className: 'primary save', textContent: 'Unirme', onclick: join }))));
       return;
     }
     const host = jam.role === 'host';
+    const people = [person({ name: host ? `${jam.hostName} (tú, anfitrión)` : `${jam.hostName} (anfitrión)`, avatar: host ? state.avatar : undefined }), ...jam.members.filter((m) => host || m.name !== jam.hostName).map((m) => person(m, host && !!m.id))];
     body.replaceChildren(
-      el('p', { textContent: host ? 'Eres el anfitrión: controlas la reproducción y quién participa. Los demás añaden canciones a la cola.' : `Jam de ${jam.hostName}. Puedes añadir canciones a la cola; el anfitrión controla la reproducción.` }),
-      ...(host ? [el('div', { className: 'jamcodebox' }, el('span', { className: 'jamcodebig', textContent: jam.code }), el('button', { className: 'chip', textContent: 'Copiar código', onclick: async () => { try { await navigator.clipboard.writeText(jam.code); toast('Código copiado'); } catch { toast(jam.code); } } }))] : []),
-      el('h4', { textContent: `Participantes (${jam.members.length + (host ? 1 : 0)})` }),
-      ...(host ? [person({ name: `${jam.hostName} (anfitrión)`, avatar: state.avatar })] : [person({ name: `${jam.hostName} (anfitrión)` })]),
-      ...jam.members.filter((m) => host || m.name !== jam.hostName).map((m) => person(m, host && !!m.id)),
-      el('button', { className: 'chip danger', textContent: host ? 'Cerrar la Jam para todos' : 'Salir de la Jam', onclick: async () => { await jamLeave(); paint(); } }));
+      el('p', { className: 'jamlead', textContent: host ? 'Controlas la reproducción y quién participa. Los demás añaden canciones a la cola.' : 'Puedes añadir canciones a la cola. El anfitrión controla la reproducción.' }),
+      ...(host ? [el('div', { className: 'jamcodebox' }, el('div', {}, el('small', { textContent: 'Código de la Jam' }), el('span', { className: 'jamcodebig', textContent: jam.code })), el('button', { className: 'chip', textContent: 'Copiar', onclick: async () => { try { await navigator.clipboard.writeText(jam.code); toast('Código copiado'); } catch { toast(jam.code); } } }))] : []),
+      el('div', { className: 'jamcard' }, el('h3', { textContent: `Participantes · ${people.length}` }), el('div', { className: 'jampeople' }, ...people)),
+      el('button', { className: 'jamleave', textContent: host ? 'Cerrar la Jam para todos' : 'Salir de la Jam', onclick: async () => { await jamLeave(); paint(); } }));
   };
   jam.paint = paint;
   paint();
