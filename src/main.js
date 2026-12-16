@@ -13,7 +13,7 @@ app.setAppUserModelId('local.pikafy'); // identifica la app en la barra de tarea
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
 
 const AUDIO = { '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aac': 'audio/aac' };
-const UI = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/lyrics.js': ['lyrics.js', 'text/javascript; charset=utf-8'], '/cloud.js': ['cloud.js', 'text/javascript; charset=utf-8'], '/collab.js': ['collab.js', 'text/javascript; charset=utf-8'], '/jam.js': ['jam.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const UI = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/lyrics.js': ['lyrics.js', 'text/javascript; charset=utf-8'], '/cloud.js': ['cloud.js', 'text/javascript; charset=utf-8'], '/collab.js': ['collab.js', 'text/javascript; charset=utf-8'], '/jam.js': ['jam.js', 'text/javascript; charset=utf-8'], '/discover.js': ['discover.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
 const localFiles = new Map(); // id -> ruta
 let win, port;
 
@@ -110,6 +110,20 @@ async function artData(url) {
   } catch { return null; }
 }
 
+// Recomendaciones: solo metadatos públicos de Deezer (sin clave). Solo se permiten estas rutas.
+const DZ_PATH = /^\/(search\/artist\?q=[^&\s]{1,120}&limit=\d{1,2}|artist\/\d{1,12}(\/(related|top))?\?limit=\d{1,3})$/;
+async function deezer(p) {
+  try {
+    if (typeof p !== 'string' || !DZ_PATH.test(p)) return null;
+    const r = await net.fetch(`https://api.deezer.com${p}`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const text = await r.text();
+    if (text.length > 2e6) return null;
+    const j = JSON.parse(text);
+    return j && !j.error ? j : null;
+  } catch { return null; }
+}
+
 function serve(req, res) {
   // Solo se atiende a la propia app.
   if (req.headers.host !== `localhost:${port}`) return res.writeHead(403).end();
@@ -163,11 +177,12 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     ipcMain.handle('load', () => ({ profile: os.userInfo().username, ...loadData() }));
-    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays, cloud: d.cloud, sync: d.sync, seen: d.seen, share: d.share, last: d.last, liveYt: d.liveYt, saver: d.saver, libW: d.libW, sideW: d.sideW }));
+    ipcMain.handle('save', (_e, d) => saveData({ favorites: d.favorites, playlists: d.playlists, ytKey: d.ytKey, volume: d.volume, recent: d.recent, profile: d.profile, offsets: d.offsets, myLyrics: d.myLyrics, animate: d.animate, avatar: d.avatar, following: d.following, plays: d.plays, cloud: d.cloud, sync: d.sync, seen: d.seen, share: d.share, last: d.last, liveYt: d.liveYt, saver: d.saver, libW: d.libW, sideW: d.sideW, disc: d.disc }));
     ipcMain.handle('library', library);
     ipcMain.handle('sidecar', (_e, id) => sidecar(String(id)));
     ipcMain.handle('lyricsOvh', (_e, artist, title) => lyricsOvh(String(artist), String(title)));
     ipcMain.handle('artData', (_e, url) => artData(url));
+    ipcMain.handle('deezer', (_e, p) => deezer(p));
     ipcMain.handle('geniusSearch', (_e, q) => geniusSearch(String(q)));
     ipcMain.handle('geniusPage', (_e, url) => geniusPage(String(url)));
     ipcMain.handle('version', () => updater.current());

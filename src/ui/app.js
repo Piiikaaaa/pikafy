@@ -1025,7 +1025,8 @@ function homeView() {
       trackCards(open ? list.slice(0, 60) : list.slice(0, 15), open));
   };
   if (tab !== 'radio' && state.recent.length) section('recent', 'Reproducciones recientes', state.recent);
-  if (tab !== 'music' && radio.length) section('radio', 'Emisoras recomendadas', radio);
+  if (tab !== 'radio') nodes.push(...discoverSections());
+  if (tab !== 'music' && radio.length) section('radio', 'Radios en directo', radio);
   if (nodes.length === 1) nodes.push(note('Aquí aparecerán tus reproducciones y recomendaciones.'));
   return nodes;
 }
@@ -1127,6 +1128,7 @@ function renderContent() {
   else if (p) nodes = listPage({ kind: p.collab ? 'Lista colaborativa' : p.public !== false ? 'Lista pública' : 'Lista privada', title: p.name, desc: p.desc, art: p.cover || p.tracks.find((t) => t.art)?.art, onCover: () => editPlaylist(p),
     meta: [p.collab && p.collab.owner !== state.cloud?.uid ? el('b', { textContent: p.collab.by || 'Colaborativa' }) : who(), ` • ${p.tracks.length} canciones`], tracks: p.tracks, p, empty: 'Lista vacía. Busca canciones y añádelas con "+ Lista".',
     extra: [el('button', { className: 'chip withicon', onclick: () => editPlaylist(p) }, icon('edit'), 'Nombre e información')] });
+  else if (v.startsWith('rec:')) nodes = recView();
   else if (v === 'profile') nodes = profileView();
   else if (v.startsWith('user:') || v.startsWith('rlist:')) nodes = userView();
   else if (v === 'queue') nodes = [el('h2', { className: 'ptitle', textContent: 'Cola' }), ...(state.queue.length ? rows(state.queue) : [note('La cola está vacía.')])];
@@ -1280,7 +1282,7 @@ window.pikafy.onControl((action) => {
 
 window.addEventListener('DOMContentLoaded', async () => {
   const data = await window.pikafy.load();
-  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt', 'saver', 'libW', 'sideW']) if (data[k] !== undefined) state[k] = data[k];
+  for (const k of ['favorites', 'playlists', 'ytKey', 'volume', 'recent', 'profile', 'offsets', 'myLyrics', 'animate', 'avatar', 'following', 'plays', 'cloud', 'sync', 'seen', 'share', 'last', 'liveYt', 'saver', 'libW', 'sideW', 'disc']) if (data[k] !== undefined) state[k] = data[k];
   document.body.classList.toggle('saver', !!state.saver);
   applyWidths();
   setVolume(state.volume);
@@ -1293,6 +1295,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     state.index = Math.min(Math.max(state.last.index || 0, 0), state.queue.length - 1);
     idle = true;
     showNow();
+    // Como Spotify: al abrir, el panel de la derecha ya enseña el vídeo y la letra de la última canción.
+    updateSide();
+    const t0 = current();
+    if (t0?.source === 'youtube' && !t0.pending && !document.hidden && /^[\w-]{11}$/.test(t0.id)) {
+      loadYouTube().then((player) => { if (idle && current() && key(current()) === key(t0)) { player.setVolume(state.volume); player.cueVideoById(t0.id); } }).catch(() => {});
+    }
   }
   render();
   if (!online()) accountDialog('signin');

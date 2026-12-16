@@ -523,3 +523,15 @@ body.resizing iframe { pointer-events: none; }
 .swapform .chip { padding: 0 16px; }
 .swapsec { display: grid; gap: 8px; }
 .swapsec h3 { font-size: 14px; font-weight: 800; }
+
+/* Recomendaciones del Inicio */
+.sechead.recsec { align-items: flex-end; }
+.sechead.recsec small { display: block; color: #b3b3b3; font-size: 12px; font-weight: 500; }
+.recartist { display: flex; align-items: center; gap: 12px; }
+.mini.big { width: 48px; height: 48px; }
+.mini.big .cover { width: 100%; height: 100%; border-radius: 50%; margin: 0; }
+.card .artbox { position: relative; }
+.recbadge { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 4px; background: #000b; font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #fff; }
+.recrefresh { margin: 8px 0 16px; font-size: 13px; color: #b3b3b3; }
+.recrefresh:hover { color: #fff; }
+.sechead.recsec { margin-top: 28px; }

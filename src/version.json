@@ -1,7 +1,7 @@
 {
-  "version": "1.21.0",
+  "version": "1.22.0",
   "notes": [
-    "Los títulos de las canciones se ven completos en las listas (se parten en dos líneas si hace falta). Con poco ancho se ocultan Origen y Fecha.",
-    "Canción mal cargada: clic derecho en la canción > Cambiar canción o enlace…. Pega otro enlace de YouTube o busca otra versión; se cambia en todas tus listas, favoritos y cola."
+    "Al abrir la app vuelve la última canción con el panel de la derecha ya abierto (vídeo y letra), como en Spotify.",
+    "Inicio con recomendaciones basadas en tus artistas: Emisoras recomendadas, «Más como …» (radio, lo mejor y artistas parecidos) y Descubre música nueva. Puedes abrir cada una, reproducirla o guardarla como lista. Las canciones se buscan en YouTube al reproducirlas. Las radios de internet pasan a llamarse «Radios en directo»."
   ]
 }
