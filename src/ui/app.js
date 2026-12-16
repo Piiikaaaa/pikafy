@@ -377,7 +377,23 @@ function cover(art, ic = 'note') {
 
 const card = (title, subtitle, art, onclick) =>
   el('button', { className: 'card', onclick }, el('div', { className: 'artbox' }, cover(art), el('span', { className: 'fab' }, icon('play'))), el('strong', { textContent: title }), el('span', { textContent: subtitle }));
-const trackCards = (list, wrap) => el('div', { className: `cards${wrap ? ' wrap' : ''}` }, ...list.map((t, i) => card(t.title, t.artist, t.art, () => playFrom(list, i))));
+// Carrusel como el de Spotify: 5 tarjetas si hay mucho ancho y 4 si no; la flecha avanza una página.
+function carousel(...cards) {
+  const track = el('div', { className: 'ctrack' }, ...cards);
+  const prev = el('button', { className: 'cnav prev', title: 'Anterior', hidden: true, onclick: () => track.scrollBy({ left: -(track.clientWidth + 8), behavior: 'smooth' }) }, icon('back'));
+  const next = el('button', { className: 'cnav next', title: 'Siguiente', onclick: () => track.scrollBy({ left: track.clientWidth + 8, behavior: 'smooth' }) }, icon('fwd'));
+  const upd = () => {
+    prev.hidden = track.scrollLeft < 4;
+    next.hidden = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+  };
+  track.addEventListener('scroll', upd, { passive: true });
+  new ResizeObserver(upd).observe(track);
+  return el('div', { className: 'carousel' }, track, prev, next);
+}
+const trackCards = (list, wrap) => {
+  const cards = list.map((t, i) => card(t.title, t.artist, t.art, () => playFrom(list, i)));
+  return wrap ? el('div', { className: 'cards wrap' }, ...cards) : carousel(...cards);
+};
 async function loadHome() {
   await Promise.all([['radio', searchRadio]].map(async ([k, fn]) => {
     try { state.home[k] = await fn(''); } catch { state.home[k] = []; }

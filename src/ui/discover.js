@@ -96,11 +96,11 @@ function discoverSections() {
   const d = state.disc, seeds = d.seeds || [];
   if (!seeds.length) return out;
   out.push(secHead('Emisoras recomendadas', 'Música sin fin basada en tus canciones y artistas favoritos'),
-    el('div', { className: 'cards' }, ...seeds.map((s) => recCard(`${s.name}`, `Con ${s.radio.map((x) => x.a).filter((a) => normName(a) !== normName(s.name)).filter((a, i, l) => l.indexOf(a) === i).slice(0, 3).join(', ')} y más`, s.pic,
+    carousel(...seeds.map((s) => recCard(`${s.name}`, `Con ${s.radio.map((x) => x.a).filter((a) => normName(a) !== normName(s.name)).filter((a, i, l) => l.indexOf(a) === i).slice(0, 3).join(', ')} y más`, s.pic,
       () => openRec(`radio${s.id}`, 'Emisora', `Radio de ${s.name}`, s.pic, s.radio, `Con ${s.name} y artistas parecidos`), 'RADIO'))));
   for (const s of seeds.slice(0, 2)) {
     out.push(el('div', { className: 'sechead recsec' }, el('div', { className: 'recartist' }, el('div', { className: 'mini big' }, cover(s.pic, 'user')), el('div', {}, el('small', { textContent: 'Más como' }), el('h3', { textContent: s.name }))), el('span')),
-      el('div', { className: 'cards' },
+      carousel(
         recCard(`Radio de ${s.name}`, `Con ${s.name} y parecidos`, s.pic, () => openRec(`radio${s.id}`, 'Emisora', `Radio de ${s.name}`, s.pic, s.radio, `Con ${s.name} y artistas parecidos`), 'RADIO'),
         recCard(`Lo mejor de ${s.name}`, 'Sus canciones más escuchadas', s.top.find((x) => x.c)?.c || s.pic, () => openRec(`top${s.id}`, 'Lista', `Lo mejor de ${s.name}`, s.top.find((x) => x.c)?.c || s.pic, s.top, 'Sus canciones más escuchadas')),
         ...s.related.slice(0, 6).map((r) => recCard(r.name, 'Artista', r.pic, () => openRelated(r)))));
@@ -108,7 +108,7 @@ function discoverSections() {
   const more = [], used = new Set(seeds.slice(0, 2).flatMap((s) => s.related.map((r) => r.id)));
   for (const s of seeds.slice(2)) for (const r of s.related) if (!used.has(r.id)) { used.add(r.id); more.push(r); }
   if (d.discover?.length || more.length) out.push(secHead('Descubre música nueva', 'Artistas y canciones parecidos a lo que escuchas, que aún no tienes'),
-    el('div', { className: 'cards' },
+    carousel(
       ...(d.discover?.length ? [recCard('Descubrimiento', `${d.discover.length} canciones nuevas para ti`, d.discover.find((x) => x.c)?.c, () => openRec('discover', 'Mix', 'Descubrimiento', d.discover.find((x) => x.c)?.c, d.discover, 'Canciones de artistas parecidos a los tuyos'), 'MIX')] : []),
       ...more.slice(0, 8).map((r) => recCard(r.name, 'Artista', r.pic, () => openRelated(r)))));
   out.push(el('button', { className: 'linklike recrefresh', textContent: 'Actualizar recomendaciones', onclick: () => { state.disc = null; dz.failed = false; dz.tried = 0; buildDiscover(); renderContent(); } }));

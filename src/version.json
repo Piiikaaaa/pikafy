@@ -1,7 +1,7 @@
 {
-  "version": "1.22.0",
+  "version": "1.23.0",
   "notes": [
-    "Al abrir la app vuelve la última canción con el panel de la derecha ya abierto (vídeo y letra), como en Spotify.",
-    "Inicio con recomendaciones basadas en tus artistas: Emisoras recomendadas, «Más como …» (radio, lo mejor y artistas parecidos) y Descubre música nueva. Puedes abrir cada una, reproducirla o guardarla como lista. Las canciones se buscan en YouTube al reproducirlas. Las radios de internet pasan a llamarse «Radios en directo»."
+    "Inicio con carruseles como Spotify: flecha para avanzar, 5 tarjetas con la ventana ancha y 4 si no.",
+    "Interfaz más ordenada: títulos de sección alineados con las tarjetas y con su subtítulo pegado. Las listas de arriba del Inicio son más pequeñas."
   ]
 }
