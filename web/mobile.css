@@ -5,36 +5,59 @@ html.web, html.web body { overscroll-behavior: none; -webkit-text-size-adjust: 1
   :root { --nav: 56px; --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
   body { height: 100vh; height: 100dvh; gap: 6px; padding: var(--sat) 6px 0; grid-template: "top" auto "main" minmax(0, 1fr) "player" auto "nav" calc(var(--nav) + var(--sab)) / minmax(0, 1fr); }
   input:not([type=range]), textarea, select { font-size: 16px; } /* evita el zoom de iOS al escribir */
-  /* Arriba: solo buscador, amigos y perfil */
-  #top { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; }
-  #topLeft, #homeBtn, #sideResize, #libResize, .resizer { display: none !important; }
-  #topRight { margin-right: 0; gap: 4px; }
+  /* Arriba: perfil y amigos; el buscador aparece en la pestaña Buscar */
+  #top { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 6px 0 2px; }
+  #topLeft, #homeBtn, #sideResize, #libResize, .resizer, #brand { display: none !important; }
+  #top { display: flex; align-items: center; }
+  #topRight { margin: 0 0 0 auto; gap: 4px; order: 2; }
+  #searchWrap { display: none; order: 3; flex-basis: 100%; }
+  body.m-search #searchWrap { display: block; }
+  body.m-search #top { flex-wrap: wrap; }
+  #avatar { width: 40px; height: 40px; order: 1; }
   #find input { height: 42px; }
   #find .lead { top: 11px; }
-  #avatar { width: 40px; height: 40px; }
-  #menu { right: 8px; top: calc(var(--sat) + 52px); }
+  #menu { left: 8px; right: auto; top: calc(var(--sat) + 52px); }
+  .homechips { padding-top: 4px; overflow-x: auto; scrollbar-width: none; }
+  .homechips::-webkit-scrollbar { display: none; }
   /* Biblioteca y contenido: una pantalla cada vez */
   #library { display: none; grid-area: main; }
   body.m-lib #library { display: flex; }
   body.m-lib main { display: none; }
   .libhead, .libchips, .libtools { padding-left: 12px; padding-right: 12px; }
-  /* Panel de la derecha (vídeo, letra, cola): a pantalla completa, sin tapar el reproductor */
-  #side:not([hidden]) { position: fixed; z-index: 8; left: 0; right: 0; top: 0; bottom: calc(var(--mplayer, 120px) + var(--nav) + var(--sab)); width: auto; border-radius: 0; padding-top: var(--sat); animation: none; }
-  #video { max-height: 38vh; }
-  #video iframe { width: 100%; height: 100%; }
-  /* Reproductor compacto */
-  #player { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto; gap: 2px 8px; padding: 6px 8px 4px; background: #121212; border-radius: 10px; }
-  #now { grid-column: 1; grid-row: 1; padding-left: 0; gap: 10px; }
+  /* Vídeo: siempre visible. Pequeño sobre el reproductor; a pantalla completa en "Reproduciendo". */
+  #side:not([hidden]) { position: fixed; z-index: 8; right: 10px; bottom: calc(var(--mplayer, 80px) + var(--nav) + var(--sab) + 18px); width: 200px; height: auto; border-radius: 10px; padding: 0; animation: none; background: transparent; box-shadow: 0 6px 24px #000c; overflow: hidden; }
+  #side #video { padding: 0; }
+  #video iframe { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
+  #side #np, #side #lyricsPanel, #side #queuePanel { display: none; }
+  body.m-np #side:not([hidden]) { left: 0; right: 0; top: 0; bottom: calc(var(--mplayer, 80px) + var(--nav) + var(--sab) + 12px); width: auto; border-radius: 0; box-shadow: none; padding-top: calc(var(--sat) + 44px); background: #121212; display: flex; overflow-y: auto; }
+  body.m-np #side #video { padding: 0 12px; }
+  body.m-np #side #np { display: flex; }
+  body.m-np #side #lyricsPanel:not([hidden]), body.m-np #side #queuePanel:not([hidden]) { display: block; }
+  body.m-np #side #lyricsPanel:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; }
+  #mclose { display: none; }
+  body.m-np #mclose { display: grid; place-items: center; position: fixed; z-index: 9; top: calc(var(--sat) + 6px); left: 8px; width: 40px; height: 40px; border-radius: 50%; background: #0008; }
+  #mclose .icon { width: 24px; height: 24px; transform: rotate(-90deg); }
+  /* Reproductor: tarjeta con el color de la portada. Cerrado: canción, + y play. Abierto: todos los controles. */
+  #player { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 0 8px; padding: 8px 10px 6px; border-radius: 10px; background: color-mix(in srgb, var(--tint, #2a2a2e) 80%, #000); transition: background .5s; }
+  #now { grid-column: 1; grid-row: 1; padding-left: 0; gap: 10px; min-width: 0; }
   #art { width: 44px; height: 44px; }
-  #now .addbtn, #follow, #shuffle, #repeat, #muteBtn, #volume, #fullBtn { display: none !important; }
+  #addBtn:not([hidden]) { display: grid; margin-left: auto; }
+  #follow, #shuffle, #repeat, #muteBtn, #volume, #fullBtn, #prev, #next, .controls.right, #player .bar span { display: none !important; }
   #center { display: contents; }
   #center .controls { grid-column: 2; grid-row: 1; gap: 2px; }
   #center .bar { grid-column: 1 / -1; grid-row: 2; }
-  .controls.right { grid-column: 3; grid-row: 1; gap: 0; }
+  #seek { height: 14px; }
   .controls button { width: 36px; height: 36px; }
-  #play { width: 40px !important; height: 40px !important; }
+  #play { width: 44px !important; height: 44px !important; }
+  body.m-np #player { grid-template-columns: minmax(0, 1fr) auto auto; background: #121212; }
+  body.m-np #now { grid-row: 1; }
+  body.m-np #addBtn { display: none !important; }
+  body.m-np #prev, body.m-np #next { display: inline-grid !important; }
+  body.m-np .controls.right { display: flex !important; grid-column: 3; grid-row: 1; gap: 0; }
+  body.m-np #jamBtn { display: none; }
+  body.m-np #player .bar span { display: inline !important; }
   /* Barra de abajo */
-  #mnav { grid-area: nav; display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; padding-bottom: var(--sab); background: #000; }
+  #mnav { grid-area: nav; display: grid; grid-template-columns: repeat(4, 1fr); align-items: stretch; padding-bottom: var(--sab); background: #000; z-index: 10; }
   #mnav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #b3b3b3; font-size: 11px; font-weight: 600; }
   #mnav button.on { color: #fff; }
   #mnav .icon { width: 24px; height: 24px; }
@@ -61,7 +84,7 @@ html.web, html.web body { overscroll-behavior: none; -webkit-text-size-adjust: 1
   .dialog { padding: 18px; max-height: 88vh; overflow-y: auto; }
   .dialog .grid, .sheetgrid { grid-template-columns: 1fr; grid-template-rows: none; }
   #fs #fsMain { grid-template-columns: minmax(0, 1fr); padding: calc(var(--sat) + 40px) 16px 16px; overflow-y: auto; }
-  #toast { bottom: calc(var(--mplayer, 120px) + var(--nav) + var(--sab) + 12px); }
+  #toast { bottom: calc(var(--mplayer, 80px) + var(--nav) + var(--sab) + 12px); }
 }
 /* Sin carpeta de música en el iPhone: se oculta "Mi música" */
 html.web .libitem[data-view="local"], html.web .tiles .tile:nth-child(2) { display: none; }

@@ -6,23 +6,37 @@
   const nav = document.createElement('nav');
   nav.id = 'mnav';
   const mk = (id, name, label) => { const b = document.createElement('button'); b.dataset.n = id; b.append(icon(name), document.createTextNode(label)); nav.append(b); return b; }; // icon() es de app.js
-  const home = mk('home', 'home', 'Inicio'), find = mk('find', 'search', 'Buscar'), lib = mk('lib', 'library', 'Biblioteca');
+  const home = mk('home', 'home', 'Inicio'), find = mk('find', 'search', 'Buscar'), lib = mk('lib', 'library', 'Tu biblioteca'), add = mk('add', 'plus', 'Crear');
   document.body.append(nav);
+  const body = document.body;
   const mark = (n) => nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.n === n));
-  const show = (on) => document.body.classList.toggle('m-lib', on);
-  home.onclick = () => { show(false); mark('home'); $('#homeBtn').click(); };
-  find.onclick = () => { show(false); mark('find'); $('#find input').focus(); };
-  lib.onclick = () => { const on = !document.body.classList.contains('m-lib'); show(on); mark(on ? 'lib' : 'home'); };
+  const set = (cls, on) => body.classList.toggle(cls, on);
+  const leave = () => { set('m-np', false); set('m-lib', false); }; // cualquier botón de abajo cierra "Reproduciendo"
+  home.onclick = () => { leave(); set('m-search', false); mark('home'); $('#homeBtn').click(); };
+  find.onclick = () => { leave(); set('m-search', true); mark('find'); $('#find input').focus(); };
+  lib.onclick = () => { const on = !body.classList.contains('m-lib'); leave(); set('m-lib', on); set('m-search', false); mark(on ? 'lib' : 'home'); };
+  add.onclick = () => { leave(); $('#create').click(); };
   // Al elegir algo de la biblioteca se vuelve al contenido.
-  $('#library').addEventListener('click', (e) => { if (e.target.closest('.libitem')) setTimeout(() => { show(false); mark('home'); }, 0); });
-  $('#find').addEventListener('submit', () => { show(false); $('#find input').blur(); });
+  $('#library').addEventListener('click', (e) => { if (e.target.closest('.libitem')) setTimeout(() => { set('m-lib', false); mark('home'); }, 0); });
+  $('#find').addEventListener('submit', () => { set('m-lib', false); $('#find input').blur(); });
   mark('home');
-  // Altura del reproductor (para que el panel de la derecha no lo tape).
+  // "Reproduciendo": se abre tocando la canción de abajo o los botones de letra/cola, y se cierra con la flecha.
+  const close = document.createElement('button');
+  close.id = 'mclose'; close.title = 'Cerrar'; close.append(icon('back'));
+  close.onclick = () => set('m-np', false);
+  body.append(close);
+  $('#now').addEventListener('click', (e) => { if (!e.target.closest('button') && !$('#side').hidden) { set('m-lib', false); set('m-np', !body.classList.contains('m-np')); } });
+  for (const id of ['#lyricsButton', '#queueBtn']) $(id).addEventListener('click', () => set('m-np', true));
+  // Color del reproductor según la portada, como en Spotify.
   const player = $('#player');
+  const tint = () => { try { const t = current(); if (t && t.art) tintFrom(t.art, player); else player.style.removeProperty('--tint'); } catch {} };
+  new MutationObserver(tint).observe($('#art'), { childList: true });
+  tint();
+  mq.addEventListener && mq.addEventListener('change', () => leave());
+  // Altura del reproductor (para que el vídeo y el panel no lo tapen).
   const measure = () => document.documentElement.style.setProperty('--mplayer', player.offsetHeight + 'px');
   if (window.ResizeObserver) new ResizeObserver(measure).observe(player);
   measure();
-  mq.addEventListener && mq.addEventListener('change', () => show(false));
   // Un toque en una canción la reproduce (en el ordenador es doble clic).
   document.addEventListener('click', (e) => {
     if (!mq.matches) return;
