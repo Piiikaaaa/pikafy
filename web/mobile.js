@@ -20,6 +20,19 @@
   $('#library').addEventListener('click', (e) => { if (e.target.closest('.libitem')) setTimeout(() => { set('m-lib', false); mark('home'); }, 0); });
   $('#find').addEventListener('submit', () => { set('m-lib', false); $('#find input').blur(); });
   mark('home');
+  // Filtros de arriba: copian a los del Inicio (Todo / Música / Radio) y los pulsan.
+  const chips = document.createElement('div');
+  chips.id = 'mchips';
+  $('#top').append(chips);
+  const syncChips = () => {
+    const src = [...document.querySelectorAll('#content .homechips .chip')];
+    const sig = src.map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')).join('|');
+    if (chips.dataset.sig === sig) return;
+    chips.dataset.sig = sig;
+    chips.replaceChildren(...src.map((b) => { const c = document.createElement('button'); c.textContent = b.textContent; c.classList.toggle('on', b.classList.contains('on')); c.onclick = () => b.click(); return c; }));
+  };
+  new MutationObserver(syncChips).observe($('#content'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  syncChips();
   // "Reproduciendo": se abre tocando la canción de abajo o los botones de letra/cola, y se cierra con la flecha.
   const close = document.createElement('button');
   close.id = 'mclose'; close.title = 'Cerrar'; close.append(icon('back'));

@@ -5,20 +5,29 @@ html.web, html.web body { overscroll-behavior: none; -webkit-text-size-adjust: 1
   :root { --nav: 56px; --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
   body { height: 100vh; height: 100dvh; gap: 6px; padding: var(--sat) 6px 0; grid-template: "top" auto "main" minmax(0, 1fr) "player" auto "nav" calc(var(--nav) + var(--sab)) / minmax(0, 1fr); }
   input:not([type=range]), textarea, select { font-size: 16px; } /* evita el zoom de iOS al escribir */
-  /* Arriba: perfil y amigos; el buscador aparece en la pestaña Buscar */
-  #top { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 6px 0 2px; }
+  /* Arriba (como Spotify): perfil, filtros Todo / Música / Radio y amigos, sobre fondo transparente */
+  #top { display: flex; align-items: center; gap: 8px; padding: 6px 0 2px; background: transparent; }
   #topLeft, #homeBtn, #sideResize, #libResize, .resizer, #brand { display: none !important; }
-  #top { display: flex; align-items: center; }
-  #topRight { margin: 0 0 0 auto; gap: 4px; order: 2; }
-  #searchWrap { display: none; order: 3; flex-basis: 100%; }
+  #topRight { display: contents; }
+  #avatar { order: 1; width: 40px; height: 40px; flex-shrink: 0; }
+  #mchips { order: 2; flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; }
+  #mchips:empty { display: none; }
+  #mchips button { flex-shrink: 0; padding: 8px 16px; border-radius: 20px; background: #ffffff1f; font-weight: 600; font-size: 14px; }
+  #mchips button.on { background: #fff; color: #000; }
+  #friendsBtn { order: 3; margin-left: auto; flex-shrink: 0; }
+  #updateBtn { order: 4; }
+  #searchWrap { display: none; order: 5; flex-basis: 100%; }
   body.m-search #searchWrap { display: block; }
   body.m-search #top { flex-wrap: wrap; }
-  #avatar { width: 40px; height: 40px; order: 1; }
   #find input { height: 42px; }
   #find .lead { top: 11px; }
+  main, #content, #library { background: transparent; border-radius: 0; }
+  .homechips { display: none; } /* los filtros están arriba */
   #menu { left: 8px; right: auto; top: calc(var(--sat) + 52px); }
-  .homechips { padding-top: 4px; overflow-x: auto; scrollbar-width: none; }
-  .homechips::-webkit-scrollbar { display: none; }
+  #friendsPanel { left: 10px; right: 10px; width: auto; top: calc(var(--sat) + 56px); max-height: calc(100dvh - var(--sat) - var(--mplayer, 80px) - var(--nav) - var(--sab) - 80px); }
+  /* Sin barras de desplazamiento */
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
   /* Biblioteca y contenido: una pantalla cada vez */
   #library { display: none; grid-area: main; }
   body.m-lib #library { display: flex; }
