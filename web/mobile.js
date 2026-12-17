@@ -40,6 +40,31 @@
   body.append(close);
   $('#now').addEventListener('click', (e) => { if (!e.target.closest('button') && !$('#side').hidden) { set('m-lib', false); set('m-np', !body.classList.contains('m-np')); } });
   for (const id of ['#lyricsButton', '#queueBtn']) $(id).addEventListener('click', () => set('m-np', true));
+
+  // Radio con la pantalla bloqueada: controles en la pantalla de bloqueo (Media Session). El vídeo de YouTube NO sigue sonando en segundo plano.
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession;
+    const click = (sel) => () => $(sel).click();
+    for (const [a, sel] of [['play', '#play'], ['pause', '#play'], ['nexttrack', '#next'], ['previoustrack', '#prev']]) { try { ms.setActionHandler(a, click(sel)); } catch {} }
+    let last = '';
+    setInterval(() => {
+      let t = null; try { t = current(); } catch {}
+      if (!t || t.source !== 'radio') { if (last) { ms.metadata = null; ms.playbackState = 'none'; last = ''; } return; }
+      const sig = `${t.id}|${t.title}`;
+      if (sig !== last) {
+        last = sig;
+        const art = typeof thumb === 'function' && t.art ? [{ src: thumb(t.art) }] : [];
+        ms.metadata = new MediaMetadata({ title: t.title || 'Radio', artist: t.artist || 'Radio en directo', album: 'Pikafy', artwork: art });
+      }
+      ms.playbackState = audio.paused ? 'paused' : 'playing';
+    }, 1000);
+  }
+  // YouTube con la pantalla apagada: se abre en la app oficial de YouTube (con Premium suena en segundo plano).
+  const yt = document.createElement('button');
+  yt.id = 'mopen'; yt.textContent = 'Abrir en YouTube'; yt.hidden = true;
+  yt.onclick = () => { const t = current(); if (t && t.source === 'youtube' && /^[\w-]{11}$/.test(t.id)) window.open('https://www.youtube.com/watch?v=' + t.id, '_blank', 'noopener'); };
+  body.append(yt);
+  setInterval(() => { let t = null; try { t = current(); } catch {} yt.hidden = !(t && t.source === 'youtube' && /^[\w-]{11}$/.test(t.id) && body.classList.contains('m-np')); }, 400);
   // Color del reproductor según la portada, como en Spotify.
   const player = $('#player');
   const tint = () => { try { const t = current(); if (t && t.art) tintFrom(t.art, player); else player.style.removeProperty('--tint'); } catch {} };

@@ -36,13 +36,16 @@ html.web, html.web body { overscroll-behavior: none; -webkit-text-size-adjust: 1
   /* Vídeo: siempre visible. Pequeño sobre el reproductor; a pantalla completa en "Reproduciendo". */
   #side:not([hidden]) { position: fixed; z-index: 8; right: 10px; bottom: calc(var(--mplayer, 80px) + var(--nav) + var(--sab) + 18px); width: 200px; height: auto; border-radius: 10px; padding: 0; animation: none; background: transparent; box-shadow: 0 6px 24px #000c; overflow: hidden; }
   #side #video { padding: 0; }
-  #video iframe { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
+  #video iframe { width: 100%; height: 200px; border-radius: 10px; }
+  body.m-np #video iframe { height: auto; aspect-ratio: 16 / 9; }
   #side #np, #side #lyricsPanel, #side #queuePanel { display: none; }
   body.m-np #side:not([hidden]) { left: 0; right: 0; top: 0; bottom: calc(var(--mplayer, 80px) + var(--nav) + var(--sab) + 12px); width: auto; border-radius: 0; box-shadow: none; padding-top: calc(var(--sat) + 44px); background: #121212; display: flex; overflow-y: auto; }
   body.m-np #side #video { padding: 0 12px; }
   body.m-np #side #np { display: flex; }
   body.m-np #side #lyricsPanel:not([hidden]), body.m-np #side #queuePanel:not([hidden]) { display: block; }
   body.m-np #side #lyricsPanel:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; }
+  #mopen { position: fixed; z-index: 9; top: calc(var(--sat) + 8px); right: 10px; padding: 9px 14px; border-radius: 20px; background: #ffffff24; font-weight: 700; font-size: 13px; }
+  #mopen[hidden] { display: none; }
   #mclose { display: none; }
   body.m-np #mclose { display: grid; place-items: center; position: fixed; z-index: 9; top: calc(var(--sat) + 6px); left: 8px; width: 40px; height: 40px; border-radius: 50%; background: #0008; }
   #mclose .icon { width: 24px; height: 24px; transform: rotate(-90deg); }
