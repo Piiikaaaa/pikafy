@@ -3,3 +3,7 @@ dist/
 *.exe
 *.bin
 Pikafy-*.pikaupdate
+_site/
+Pikafy.ipa
+ios/build/
+ios/*.xcodeproj/

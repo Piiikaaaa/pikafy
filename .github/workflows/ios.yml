@@ -1,0 +1,45 @@
+name: Crear el .ipa de iPhone
+
+# Compila la app de iPhone en un Mac de GitHub y deja el .ipa SIN FIRMAR en "Releases" (etiqueta "ios").
+# Se firma en tu ordenador con AltStore / SideStore / Sideloadly (mira IOS-LEEME.txt).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar el proyecto de Xcode
+        run: cd ios && xcodegen generate
+      - name: Compilar (sin firmar)
+        run: |
+          cd ios
+          xcodebuild -project Pikafy.xcodeproj -scheme Pikafy -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Empaquetar el .ipa
+        run: |
+          mkdir -p Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Pikafy.app Payload/
+          zip -qry Pikafy.ipa Payload
+          ls -lh Pikafy.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pikafy-ipa
+          path: Pikafy.ipa
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios --yes --cleanup-tag || true
+          gh release create ios Pikafy.ipa --title "Pikafy para iPhone (.ipa sin firmar)" \
+            --notes "Descarga Pikafy.ipa y firmalo con AltStore, SideStore o Sideloadly (mira IOS-LEEME.txt). La interfaz se actualiza sola; este archivo solo hay que reinstalarlo si cambia la parte nativa."

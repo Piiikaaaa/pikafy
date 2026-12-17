@@ -1,0 +1,52 @@
+PIKAFY EN EL IPHONE
+===================
+
+Cómo funciona
+-------------
+- La app del iPhone es una "carcasa" que muestra la interfaz de Pikafy desde GitHub Pages
+  (https://piiikaaaa.github.io/pikafy/). Cada vez que publico una versión nueva de Pikafy,
+  la web se actualiza sola y tu iPhone la recibe al abrir la app (hace falta internet).
+  NO hay que reinstalar nada para recibir mejoras de la interfaz.
+- Solo habría que generar y reinstalar el .ipa si cambia la parte nativa (carcasa), cosa rara.
+- Tu cuenta, listas, amigos, Jam, etc. son las mismas que en Windows (Supabase).
+
+Qué NO hay en el iPhone (límites de iOS)
+----------------------------------------
+- El vídeo de YouTube se detiene al bloquear la pantalla o salir de la app (el reproductor oficial de YouTube
+  no permite seguir sonando en segundo plano sin Premium; no se evita, va contra sus normas).
+- No hay carpeta de música local ("Mi música"): iOS no deja a una app leer carpetas del móvil así.
+- No hay "Instalar desde un archivo" ni teclas multimedia de Windows.
+- Con una cuenta Apple gratuita, la app firmada CADUCA A LOS 7 DÍAS y hay que renovarla (AltStore lo hace solo
+  si tu PC está encendido y en la misma wifi). Con cuenta de pago de desarrollador (99 €/año) dura 1 año.
+
+PASO 1 (una sola vez): activar la web en GitHub
+-----------------------------------------------
+1. Entra en https://github.com/Piiikaaaa/pikafy/settings/pages
+2. En "Build and deployment" > "Source" elige  GitHub Actions.
+3. Ve a la pestaña Actions del repositorio > "Publicar la web de Pikafy (iPhone)" > Run workflow.
+   Al terminar, https://piiikaaaa.github.io/pikafy/ ya abre Pikafy. (Desde Safari del iPhone ya podrías
+   usarla: Compartir > "Añadir a pantalla de inicio". Es la opción más sencilla y no caduca.)
+
+PASO 2: generar el .ipa
+-----------------------
+1. Pestaña Actions > "Crear el .ipa de iPhone" > Run workflow (tarda unos 5-10 minutos en un Mac de GitHub).
+2. Cuando acabe, ve a  Releases > "Pikafy para iPhone"  y descarga  Pikafy.ipa.
+   (Si falla la compilación, copia el error de Actions y mándamelo: no puedo compilar iOS desde aquí.)
+
+PASO 3: instalarlo en el iPhone 13 (el .ipa no está firmado; hay que firmarlo con tu Apple ID)
+----------------------------------------------------------------------------------------------
+Opción A - Sideloadly (la más fácil en Windows)
+  1. Instala iTunes y iCloud desde la web de Apple (no la de Microsoft Store) y Sideloadly (sideloadly.io).
+  2. Conecta el iPhone por cable, arrastra Pikafy.ipa a Sideloadly, escribe tu Apple ID y pulsa Start.
+  3. En el iPhone: Ajustes > General > VPN y gestión de dispositivos > tu Apple ID > Confiar.
+  4. En iPhone con iOS 16 o superior: Ajustes > Privacidad y seguridad > Modo desarrollador > activar y reiniciar.
+Opción B - AltStore (renueva solo cada 7 días con AltServer en el PC; altstore.io)
+Opción C - SideStore (como AltStore pero renueva sin PC, necesita una VPN local; sidestore.io)
+
+Seguridad: nunca me pases tu contraseña de Apple ni tokens de GitHub. La contraseña solo la escribes tú en
+Sideloadly/AltStore.
+
+Si algo falla
+-------------
+- Pantalla "No se pudo abrir Pikafy": no hay internet, o la web de GitHub Pages aún no está activada (Paso 1).
+- La app abre pero está en blanco: espera 1-2 minutos tras publicar; si sigue, vuelve a ejecutar el Paso 1.3.

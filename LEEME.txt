@@ -24,3 +24,5 @@ Compartir con código no necesita nada: botón derecho en una lista > Compartir 
 MODO JAM (Pikafy 1.20)
 Para usar la Jam, abre Supabase > SQL Editor, pega el contenido de jam.sql y pulsa Run (una sola vez).
 Botón de la Jam (junto a la cola) > Iniciar una Jam > pasa el código de 6 letras a tus amigos.
+
+Pikafy en el iPhone: mira IOS-LEEME.txt
