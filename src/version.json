@@ -1,7 +1,8 @@
 {
-  "version": "1.23.0",
+  "version": "1.24.0",
   "notes": [
-    "Inicio con carruseles como Spotify: flecha para avanzar, 5 tarjetas con la ventana ancha y 4 si no.",
-    "Interfaz más ordenada: títulos de sección alineados con las tarjetas y con su subtítulo pegado. Las listas de arriba del Inicio son más pequeñas."
+    "Perfil más limpio: el correo de la cuenta pasa al menú de tu foto (junto a Cerrar sesión).",
+    "Tu clave de YouTube se guarda también en tu cuenta (solo tú la ves) para usarla en el móvil.",
+    "Versión de iPhone: filtros arriba, pantalla Reproduciendo, ventanas de crear y editar adaptadas."
   ]
 }

@@ -1067,8 +1067,6 @@ function profileView() {
         on ? el('button', { className: 'linklike', textContent: `${social.followers.length} seguidores`, onclick: to('#fans') }) : el('span', { title: 'Conecta tu cuenta para tener seguidores', textContent: '0 seguidores' }), ' • ',
         el('button', { className: 'linklike', textContent: on ? `Sigue a ${social.following.length} usuarios` : `Sigue a ${state.following.length} artistas`, onclick: to('#friends') })],
     }),
-    on ? el('p', {}, `Cuenta en línea: ${state.cloud.email} `, el('button', { className: 'chip', textContent: 'Cerrar sesión', onclick: () => logout() }))
-      : el('div', { className: 'accountbox' }, el('p', { textContent: 'Conecta tu cuenta para que tus amigos puedan encontrarte, seguirte y ver tus listas públicas.' }), el('button', { className: 'primary', textContent: 'Conectar con amigos', onclick: () => accountDialog('signin') })),
     el('h3', { textContent: 'Artistas más escuchados este mes' }),
     el('div', { className: 'hint', textContent: 'Solo visibles para ti' }),
     top.length ? el('div', { className: 'cards' }, ...top.map(([n, a]) => artistCard(n, a.art, `${a.n} reproducciones`))) : note('Escucha música y aquí aparecerán tus artistas del mes.'),
@@ -1102,7 +1100,7 @@ function settingsView() {
     el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !!state.saver, onchange: (e) => { state.saver = e.target.checked; document.body.classList.toggle('saver', state.saver); save(); } }), 'Modo ahorro: sin animaciones ni desenfoques, y la interfaz se actualiza menos. Gasta menos CPU y batería.'),
     el('h3', { textContent: 'YouTube' }),
     el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: state.liveYt !== false, onchange: (e) => { state.liveYt = e.target.checked; save(); } }), 'Buscar en YouTube mientras escribo (cada búsqueda gasta cuota diaria de tu clave)'),
-    el('p', { textContent: 'Para buscar en YouTube necesitas una clave gratuita: crea un proyecto en Google Cloud, activa "YouTube Data API v3" y crea una clave de API. Tiene un límite diario de búsquedas.' }),
+    el('p', { textContent: 'Tu clave se guarda también en tu cuenta (solo tú la ves) para usarla en el móvil y en otros equipos. Para buscar en YouTube necesitas una clave gratuita: crea un proyecto en Google Cloud, activa "YouTube Data API v3" y crea una clave de API. Tiene un límite diario de búsquedas.' }),
     el('p', {}, el('a', { href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', target: '_blank', textContent: 'Abrir Google Cloud' })),
     el('p', {}, input, ' ', el('button', { className: 'primary', textContent: 'Guardar', onclick: () => { state.ytKey = input.value.trim(); save(); toast('Clave guardada'); } })),
   ];
@@ -1220,6 +1218,8 @@ $('#avatar').onclick = (e) => {
   e.stopPropagation();
   $('#menuProfile').textContent = online() ? 'Perfil' : 'Iniciar sesión o crear cuenta';
   $('#menuSign').hidden = !online();
+  $('#menuMail').hidden = !online();
+  $('#menuMail').textContent = online() ? `Cuenta: ${state.cloud.email || ''}` : '';
   $('#menu').hidden = !$('#menu').hidden;
 };
 document.addEventListener('click', (e) => {

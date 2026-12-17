@@ -107,10 +107,12 @@ setInterval(() => queueSync(true), 3 * 60 * 1000); // recoge los cambios hechos 
 
 /* Biblioteca en la nube: favoritos, listas, artistas seguidos y escuchas ligados a la cuenta */
 const isLocalTrack = (t) => t.source === 'local'; // los archivos de tu carpeta no existen en otros equipos
+const YT_KEY = /^[\w-]{20,80}$/;
 const libDoc = () => ({
   favorites: state.favorites.filter((t) => !isLocalTrack(t)),
   playlists: state.playlists.map(({ touched, ...p }) => ({ ...p, tracks: p.tracks.filter((t) => !isLocalTrack(t)) })),
   following: state.following, plays: state.plays,
+  ytKey: YT_KEY.test(state.ytKey || '') ? state.ytKey : '', // tu clave de YouTube, privada de tu cuenta (para usarla también en el móvil)
 });
 const libSig = () => JSON.stringify(libDoc());
 const libEmpty = () => !state.favorites.length && !state.playlists.length && !state.following.length && !Object.keys(state.plays).length;
@@ -125,6 +127,7 @@ function adoptLib(doc, merge) {
     state.favorites = [...(doc.favorites || []), ...locals(state.favorites)];
     state.following = doc.following || [];
     state.plays = doc.plays || {};
+    if (YT_KEY.test(doc.ytKey || '')) state.ytKey = doc.ytKey; // la versión más nueva de la cuenta manda
     return;
   }
   // Cambios en dos equipos a la vez: se juntan (la versión de este equipo manda si coincide).
@@ -132,6 +135,7 @@ function adoptLib(doc, merge) {
   state.playlists = [...state.playlists, ...(doc.playlists || []).filter((p) => !ids.has(p.id))];
   const have = new Set(state.favorites.map(key));
   state.favorites = [...state.favorites, ...(doc.favorites || []).filter((t) => !have.has(key(t)))];
+  if (!state.ytKey && YT_KEY.test(doc.ytKey || '')) state.ytKey = doc.ytKey;
   const names = new Set(state.following.map((f) => f.name));
   state.following = [...state.following, ...(doc.following || []).filter((f) => !names.has(f.name))];
   for (const [m, artists] of Object.entries(doc.plays || {})) {

@@ -55,6 +55,7 @@ h3 { padding: 24px 0 8px; font-size: 22px; }
 #avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 #avatar b { width: 28px; height: 28px; }
 #menu { position: fixed; top: 58px; right: 150px; z-index: 9; min-width: 180px; padding: 4px; border-radius: 6px; background: #282828; box-shadow: 0 8px 24px #000a; }
+#menuMail { padding: 8px 12px 10px; margin-bottom: 4px; max-width: 260px; overflow-wrap: anywhere; border-bottom: 1px solid var(--line, #ffffff1f); color: #b3b3b3; font-size: 12px; }
 #menu button { display: block; width: 100%; padding: 10px 12px; text-align: left; border-radius: 4px; }
 #menu button:hover { background: #ffffff1a; }
 
